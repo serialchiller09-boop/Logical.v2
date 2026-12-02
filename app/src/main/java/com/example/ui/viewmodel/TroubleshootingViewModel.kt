@@ -1,0 +1,622 @@
+package com.example.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.curriculum.TroubleshootingCatalog
+import com.example.data.curriculum.TroubleshootingChallenge
+import com.example.data.curriculum.TroubleshootingVerificationResult
+import com.example.data.repository.ProgressRepository
+import com.example.plc.CtdNode
+import com.example.plc.CtuNode
+import com.example.plc.EquNode
+import com.example.plc.GrtNode
+import com.example.plc.LadderLogicValidator
+import com.example.plc.LadderNode
+import com.example.plc.LadderProgram
+import com.example.plc.LadderRung
+import com.example.plc.LadderValidationIssue
+import com.example.plc.LesNode
+import com.example.plc.LimNode
+import com.example.plc.MovNode
+import com.example.plc.OsrNode
+import com.example.plc.OteNode
+import com.example.plc.OtlNode
+import com.example.plc.OtuNode
+import com.example.plc.OutputInstruction
+import com.example.plc.ParallelBranchNode
+import com.example.plc.PlcScanEngine
+import com.example.plc.PlcSnapshot
+import com.example.plc.ResNode
+import com.example.plc.RtoNode
+import com.example.plc.TofNode
+import com.example.plc.TonNode
+import com.example.plc.XicNode
+import com.example.plc.XioNode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+enum class RepairOutputType(val mnemonic: String) {
+    OTE("OTE"),
+    OTL("OTL"),
+    OTU("OTU"),
+    TON("TON"),
+    TOF("TOF"),
+    RTO("RTO"),
+    CTU("CTU"),
+    CTD("CTD"),
+    RES("RES"),
+    MOV("MOV")
+}
+
+data class TroubleshootingUiState(
+    val challenges: List<TroubleshootingChallenge> = TroubleshootingCatalog.challenges,
+    val activeChallenge: TroubleshootingChallenge = TroubleshootingCatalog.challenges.first(),
+    val rungs: List<LadderRung> = TroubleshootingCatalog.challenges.first().faultyProgram.rungs,
+    val selectedRungIndex: Int = 0,
+    val inputStates: Map<String, Boolean> = emptyMap(),
+    val analogValues: Map<String, Int> = emptyMap(),
+    val plcSnapshot: PlcSnapshot = PlcSnapshot(),
+    val validationIssues: List<LadderValidationIssue> = emptyList(),
+    val isScanning: Boolean = true,
+    val hintVisible: Boolean = false,
+    val attemptCount: Int = 0,
+    val verificationResult: TroubleshootingVerificationResult? = null,
+    val solvedChallengeIds: Set<String> = emptySet(),
+    val statusMessage: String? = null
+)
+
+class TroubleshootingViewModel(
+    private val progressRepository: ProgressRepository? = null
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(TroubleshootingUiState())
+    val uiState: StateFlow<TroubleshootingUiState> = _uiState.asStateFlow()
+
+    private var scanEngine: PlcScanEngine? = null
+    private var scanJob: Job? = null
+    private var nextNodeCounter = 100
+
+    init {
+        progressRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.challengeProgressMap.collect { map ->
+                    val solvedIds = map.values.filter { it.isSolved }.map { it.challengeId }.toSet()
+                    _uiState.update { it.copy(solvedChallengeIds = it.solvedChallengeIds + solvedIds) }
+                }
+            }
+        }
+        loadChallenge(TroubleshootingCatalog.challenges.first().id)
+    }
+
+    fun loadChallenge(challengeId: String) {
+        val challenge = TroubleshootingCatalog.findChallenge(challengeId)
+            ?: TroubleshootingCatalog.challenges.first()
+        val initialRungs = challenge.faultyProgram.rungs.mapIndexed { idx, rung ->
+            rung.copy(index = idx)
+        }
+        val initialInputs = challenge.ioControls.associate { it.tag to it.initialState }
+        _uiState.update { state ->
+            state.copy(
+                activeChallenge = challenge,
+                rungs = initialRungs,
+                selectedRungIndex = 0,
+                inputStates = initialInputs,
+                analogValues = challenge.analogValues,
+                validationIssues = LadderLogicValidator.validate(initialRungs),
+                isScanning = true,
+                hintVisible = false,
+                attemptCount = 0,
+                verificationResult = null,
+                statusMessage = null
+            )
+        }
+        rebuildEngine()
+        startScanLoop()
+    }
+
+    fun resetCircuitToFaulty() {
+        val challenge = _uiState.value.activeChallenge
+        val initialRungs = challenge.faultyProgram.rungs.mapIndexed { idx, rung ->
+            rung.copy(index = idx)
+        }
+        val initialInputs = challenge.ioControls.associate { it.tag to it.initialState }
+        _uiState.update { state ->
+            state.copy(
+                rungs = initialRungs,
+                selectedRungIndex = 0,
+                inputStates = initialInputs,
+                analogValues = challenge.analogValues,
+                validationIssues = LadderLogicValidator.validate(initialRungs),
+                verificationResult = null,
+                statusMessage = "Restored original faulty circuit"
+            )
+        }
+        rebuildEngine()
+    }
+
+    fun selectRung(index: Int) {
+        val maxIdx = (_uiState.value.rungs.size - 1).coerceAtLeast(0)
+        _uiState.update { it.copy(selectedRungIndex = index.coerceIn(0, maxIdx)) }
+    }
+
+    fun toggleScanning() {
+        val next = !_uiState.value.isScanning
+        _uiState.update { it.copy(isScanning = next) }
+        if (next) {
+            startScanLoop()
+        } else {
+            scanJob?.cancel()
+        }
+    }
+
+    fun stepSingleScan() {
+        if (_uiState.value.isScanning) {
+            scanJob?.cancel()
+            _uiState.update { it.copy(isScanning = false) }
+        }
+        val snapshot = scanEngine?.stepScan(50L) ?: return
+        _uiState.update { it.copy(plcSnapshot = snapshot) }
+    }
+
+    fun resetSimulation() {
+        val challenge = _uiState.value.activeChallenge
+        val resetInputs = challenge.ioControls.associate { it.tag to it.initialState }
+        _uiState.update {
+            it.copy(
+                inputStates = resetInputs,
+                analogValues = challenge.analogValues
+            )
+        }
+        rebuildEngine()
+    }
+
+    fun setIoState(tag: String, value: Boolean) {
+        _uiState.update { state ->
+            state.copy(inputStates = state.inputStates + (tag to value))
+        }
+        scanEngine?.setInputTag(tag, value)
+        if (!_uiState.value.isScanning) {
+            stepSingleScan()
+        }
+    }
+
+    fun setAnalogValue(tag: String, percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        _uiState.update { state ->
+            state.copy(analogValues = state.analogValues + (tag to clamped))
+        }
+        scanEngine?.setAnalogTag(tag, clamped)
+        if (!_uiState.value.isScanning) {
+            stepSingleScan()
+        }
+    }
+
+    fun pulseIo(tag: String, activeValue: Boolean) {
+        viewModelScope.launch {
+            setIoState(tag, activeValue)
+            delay(180L)
+            setIoState(tag, !activeValue)
+        }
+    }
+
+    fun toggleHint() {
+        _uiState.update { it.copy(hintVisible = !it.hintVisible) }
+    }
+
+    fun toggleContactPolarity(rungIndex: Int, nodeId: String) {
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung
+                    else rung.copy(inputs = mapInputNodes(rung.inputs) { node ->
+                        when (node) {
+                            is XicNode -> if (node.id == nodeId) XioNode(node.id, node.tag, node.label) else node
+                            is XioNode -> if (node.id == nodeId) XicNode(node.id, node.tag, node.label) else node
+                            else -> node
+                        }
+                    })
+                }
+            },
+            status = "Toggled contact polarity"
+        )
+    }
+
+    fun updateInputTag(rungIndex: Int, nodeId: String, newTag: String) {
+        val cleanTag = newTag.trim()
+        if (cleanTag.isEmpty()) return
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung
+                    else rung.copy(inputs = mapInputNodes(rung.inputs) { node ->
+                        if (node.id != nodeId) {
+                            node
+                        } else {
+                            when (node) {
+                                is XicNode -> node.copy(tag = cleanTag, label = cleanTag)
+                                is XioNode -> node.copy(tag = cleanTag, label = cleanTag)
+                                is GrtNode -> node.copy(tag = cleanTag)
+                                is LesNode -> node.copy(tag = cleanTag)
+                                is EquNode -> node.copy(tag = cleanTag)
+                                is LimNode -> node.copy(tag = cleanTag)
+                                is OsrNode -> node.copy(outputBitTag = cleanTag)
+                                is ParallelBranchNode, is OutputInstruction -> node
+                            }
+                        }
+                    })
+                }
+            },
+            status = "Updated contact tag to $cleanTag"
+        )
+    }
+
+    fun updateCompareParams(
+        rungIndex: Int,
+        nodeId: String,
+        value: Int,
+        highLimit: Int? = null
+    ) {
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung
+                    else rung.copy(inputs = mapInputNodes(rung.inputs) { node ->
+                        if (node.id != nodeId) {
+                            node
+                        } else {
+                            when (node) {
+                                is GrtNode -> node.copy(threshold = value)
+                                is LesNode -> node.copy(threshold = value)
+                                is EquNode -> node.copy(compareValue = value)
+                                is LimNode -> node.copy(
+                                    lowLimit = value,
+                                    highLimit = highLimit ?: node.highLimit
+                                )
+                                else -> node
+                            }
+                        }
+                    })
+                }
+            },
+            status = if (highLimit != null) "Updated limits to $value..$highLimit" else "Updated compare value to $value"
+        )
+    }
+
+    fun updateMovParams(
+        rungIndex: Int,
+        outputId: String,
+        sourceTag: String?,
+        sourceLiteral: Int
+    ) {
+        val cleanSource = sourceTag?.trim()?.takeIf { it.isNotEmpty() }
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung
+                    else rung.copy(outputs = rung.outputs.map { out ->
+                        if (out.id == outputId && out is MovNode) {
+                            out.copy(sourceTag = cleanSource, sourceLiteral = sourceLiteral)
+                        } else {
+                            out
+                        }
+                    })
+                }
+            },
+            status = "Updated MOV source to ${cleanSource ?: sourceLiteral.toString()}"
+        )
+    }
+
+    fun addContactToRung(rungIndex: Int, isXic: Boolean, tag: String) {
+        val cleanTag = tag.trim()
+        if (cleanTag.isEmpty()) return
+        val newId = nextId("fix_in")
+        val newNode: LadderNode = if (isXic) XicNode(newId, cleanTag) else XioNode(newId, cleanTag)
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung else rung.copy(inputs = rung.inputs + newNode)
+                }
+            },
+            status = "Added ${if (isXic) "XIC" else "XIO"}($cleanTag)"
+        )
+    }
+
+    fun addParallelBranchToRung(
+        rungIndex: Int,
+        branchATag: String,
+        branchBTag: String,
+        replaceExistingInputs: Boolean = false
+    ) {
+        val tagA = branchATag.trim()
+        val tagB = branchBTag.trim()
+        if (tagA.isEmpty() || tagB.isEmpty()) return
+        val branch = ParallelBranchNode(
+            id = nextId("fix_br"),
+            branches = listOf(
+                listOf(XicNode(nextId("fix_ba"), tagA)),
+                listOf(XicNode(nextId("fix_bb"), tagB))
+            )
+        )
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) {
+                        rung
+                    } else {
+                        val nextInputs = if (replaceExistingInputs) listOf(branch) else rung.inputs + branch
+                        rung.copy(inputs = nextInputs)
+                    }
+                }
+            },
+            status = "Created OR branch ($tagA || $tagB)"
+        )
+    }
+
+    fun removeInputNode(rungIndex: Int, nodeId: String) {
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung
+                    else rung.copy(inputs = removeInputRecursive(rung.inputs, nodeId))
+                }
+            },
+            status = "Removed input instruction"
+        )
+    }
+
+    fun changeOutputType(rungIndex: Int, outputId: String, newType: RepairOutputType) {
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) {
+                        rung
+                    } else {
+                        rung.copy(outputs = rung.outputs.map { out ->
+                            if (out.id != outputId) out else convertOutputType(out, newType)
+                        })
+                    }
+                }
+            },
+            status = "Changed output to ${newType.mnemonic}"
+        )
+    }
+
+    fun updateOutputTag(rungIndex: Int, outputId: String, newTag: String) {
+        val cleanTag = newTag.trim()
+        if (cleanTag.isEmpty()) return
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) {
+                        rung
+                    } else {
+                        rung.copy(outputs = rung.outputs.map { out ->
+                            if (out.id != outputId) out else retargetOutput(out, cleanTag)
+                        })
+                    }
+                }
+            },
+            status = "Retargeted output to $cleanTag"
+        )
+    }
+
+    fun addOutputToRung(rungIndex: Int, type: RepairOutputType, tag: String) {
+        val cleanTag = tag.trim()
+        if (cleanTag.isEmpty()) return
+        val newOut = createOutput(nextId("fix_out"), type, cleanTag)
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung else rung.copy(outputs = rung.outputs + newOut)
+                }
+            },
+            status = "Added ${type.mnemonic}($cleanTag)"
+        )
+    }
+
+    fun removeOutputNode(rungIndex: Int, outputId: String) {
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung
+                    else rung.copy(outputs = rung.outputs.filterNot { it.id == outputId })
+                }
+            },
+            status = "Removed output instruction"
+        )
+    }
+
+    fun deleteRung(rungIndex: Int) {
+        val current = _uiState.value.rungs
+        if (current.size <= 1) return
+        val reindexed = current
+            .filterIndexed { idx, _ -> idx != rungIndex }
+            .mapIndexed { idx, rung -> rung.copy(index = idx) }
+        val nextSelected = rungIndex.coerceIn(0, reindexed.lastIndex)
+        _uiState.update {
+            it.copy(
+                rungs = reindexed,
+                selectedRungIndex = nextSelected,
+                validationIssues = LadderLogicValidator.validate(reindexed),
+                verificationResult = null,
+                statusMessage = "Deleted Rung ${rungIndex.toString().padStart(4, '0')}"
+            )
+        }
+        rebuildEngine()
+    }
+
+    fun verifyCurrentFix(): TroubleshootingVerificationResult {
+        val state = _uiState.value
+        val challenge = state.activeChallenge
+        val result = challenge.verifyFix(state.rungs, challenge.ioControls)
+        val nextAttempts = state.attemptCount + 1
+
+        _uiState.update { current ->
+            val updatedSolved = if (result.passed) {
+                current.solvedChallengeIds + challenge.id
+            } else {
+                current.solvedChallengeIds
+            }
+            current.copy(
+                attemptCount = nextAttempts,
+                verificationResult = result,
+                solvedChallengeIds = updatedSolved,
+                statusMessage = result.summary
+            )
+        }
+
+        if (result.passed) {
+            progressRepository?.let { repo ->
+                viewModelScope.launch {
+                    repo.completeChallenge(
+                        challengeId = challenge.id,
+                        xpReward = challenge.xpReward,
+                        attempts = nextAttempts
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    fun dismissVerificationResult() {
+        _uiState.update { it.copy(verificationResult = null) }
+    }
+
+    private fun updateRungs(
+        transform: (List<LadderRung>) -> List<LadderRung>,
+        status: String
+    ) {
+        val updated = transform(_uiState.value.rungs).mapIndexed { idx, r -> r.copy(index = idx) }
+        _uiState.update { state ->
+            state.copy(
+                rungs = updated,
+                validationIssues = LadderLogicValidator.validate(updated),
+                verificationResult = null,
+                statusMessage = status
+            )
+        }
+        rebuildEngine()
+    }
+
+    private fun mapInputNodes(nodes: List<LadderNode>, mapper: (LadderNode) -> LadderNode): List<LadderNode> {
+        return nodes.map { node ->
+            when (node) {
+                is ParallelBranchNode -> node.copy(
+                    branches = node.branches.map { branch -> mapInputNodes(branch, mapper) }
+                )
+                else -> mapper(node)
+            }
+        }
+    }
+
+    private fun removeInputRecursive(nodes: List<LadderNode>, targetId: String): List<LadderNode> {
+        return nodes.mapNotNull { node ->
+            when {
+                node.id == targetId -> null
+                node is ParallelBranchNode -> {
+                    val updatedBranches = node.branches.map { branch ->
+                        removeInputRecursive(branch, targetId)
+                    }
+                    if (updatedBranches.all { it.isEmpty() }) null
+                    else node.copy(branches = updatedBranches)
+                }
+                else -> node
+            }
+        }
+    }
+
+    private fun convertOutputType(existing: OutputInstruction, newType: RepairOutputType): OutputInstruction {
+        val presetMs = when (existing) {
+            is TonNode -> existing.presetMs
+            is TofNode -> existing.presetMs
+            is RtoNode -> existing.presetMs
+            else -> 1000L
+        }
+        val presetCount = when (existing) {
+            is CtuNode -> existing.presetCount
+            is CtdNode -> existing.presetCount
+            else -> 3
+        }
+        return createOutput(existing.id, newType, existing.tag, presetMs, presetCount)
+    }
+
+    private fun retargetOutput(existing: OutputInstruction, newTag: String): OutputInstruction {
+        return when (existing) {
+            is OteNode -> existing.copy(tag = newTag)
+            is OtlNode -> existing.copy(tag = newTag)
+            is OtuNode -> existing.copy(tag = newTag)
+            is TonNode -> existing.copy(tag = newTag)
+            is TofNode -> existing.copy(tag = newTag)
+            is RtoNode -> existing.copy(tag = newTag)
+            is CtuNode -> existing.copy(tag = newTag)
+            is CtdNode -> existing.copy(tag = newTag)
+            is ResNode -> existing.copy(tag = newTag)
+            is MovNode -> existing.copy(destTag = newTag)
+        }
+    }
+
+    private fun createOutput(
+        id: String,
+        type: RepairOutputType,
+        tag: String,
+        presetMs: Long = 1000L,
+        presetCount: Int = 3
+    ): OutputInstruction = when (type) {
+        RepairOutputType.OTE -> OteNode(id, tag)
+        RepairOutputType.OTL -> OtlNode(id, tag)
+        RepairOutputType.OTU -> OtuNode(id, tag)
+        RepairOutputType.TON -> TonNode(id, tag, presetMs)
+        RepairOutputType.TOF -> TofNode(id, tag, presetMs)
+        RepairOutputType.RTO -> RtoNode(id, tag, presetMs)
+        RepairOutputType.CTU -> CtuNode(id, tag, presetCount)
+        RepairOutputType.CTD -> CtdNode(id, tag, presetCount)
+        RepairOutputType.RES -> ResNode(id, tag)
+        RepairOutputType.MOV -> MovNode(id, sourceTag = null, sourceLiteral = 10, destTag = tag)
+    }
+
+    private fun rebuildEngine() {
+        val state = _uiState.value
+        val challenge = state.activeChallenge
+        val effectiveAnalogs = state.analogValues.ifEmpty { challenge.analogValues }
+        val program = LadderProgram(
+            title = challenge.faultyProgram.title,
+            rungs = state.rungs,
+            initialBoolTags = challenge.faultyProgram.initialBoolTags,
+            initialTimers = challenge.faultyProgram.initialTimers,
+            initialCounters = challenge.faultyProgram.initialCounters,
+            initialAnalogTags = effectiveAnalogs,
+            initialIntTags = challenge.faultyProgram.initialIntTags
+        )
+        val engine = PlcScanEngine(program, challenge.ioControls)
+        state.inputStates.forEach { (tag, value) -> engine.setInputTag(tag, value) }
+        effectiveAnalogs.forEach { (tag, pct) -> engine.setAnalogTag(tag, pct) }
+        scanEngine = engine
+        val snap = engine.stepScan(0L)
+        _uiState.update { it.copy(plcSnapshot = snap) }
+    }
+
+    private fun startScanLoop() {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            while (isActive && _uiState.value.isScanning) {
+                delay(50L)
+                val snap = scanEngine?.stepScan(50L)
+                if (snap != null) {
+                    _uiState.update { it.copy(plcSnapshot = snap) }
+                }
+            }
+        }
+    }
+
+    private fun nextId(prefix: String): String {
+        nextNodeCounter += 1
+        return "${prefix}_$nextNodeCounter"
+    }
+}

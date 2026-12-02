@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="obsidian_bg">#FF0B0F14</color>
+    <color name="gunmetal_surface">#FF131A22</color>
+    <color name="logix_green">#FF22E584</color>
+    <color name="industrial_cyan">#FF38BDF8</color>
+    <color name="panel_amber">#FFF59E0B</color>
+    <color name="fault_red">#FFEF4444</color>
+</resources>

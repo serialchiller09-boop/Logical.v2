@@ -1,0 +1,468 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.ui.theme.BorderSlate
+import com.example.ui.theme.ElevatedCard
+import com.example.ui.theme.FaultRed
+import com.example.ui.theme.FaultRedDim
+import com.example.ui.theme.GunmetalSurface
+import com.example.ui.theme.IndustrialCyan
+import com.example.ui.theme.IndustrialCyanDim
+import com.example.ui.theme.LogixGreen
+import com.example.ui.theme.LogixGreenDim
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.OffWhiteText
+import com.example.ui.theme.PanelAmber
+import com.example.ui.theme.PanelAmberDim
+import com.example.ui.theme.RecessedRail
+import com.example.ui.theme.SteelMuted
+import com.example.ui.viewmodel.MainUiState
+import com.example.ui.viewmodel.MemorySessionState
+
+@Composable
+fun MemoryShieldScreen(
+    uiState: MainUiState,
+    onStartSession: () -> Unit,
+    onSelectOption: (Int) -> Unit,
+    onSubmitAnswer: () -> Unit,
+    onNextQuestion: () -> Unit,
+    onCloseSession: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val session = uiState.memorySession
+
+    if (session.isActive) {
+        MemoryReviewSessionView(
+            session = session,
+            onSelectOption = onSelectOption,
+            onSubmitAnswer = onSubmitAnswer,
+            onNextQuestion = onNextQuestion,
+            onCloseSession = onCloseSession,
+            modifier = modifier
+        )
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxSize()
+    ) {
+        item {
+            Column(modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                Text(
+                    text = "Memory Shield",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = OffWhiteText
+                )
+                Text(
+                    text = "Spaced repetition recall before PLC rules fade",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SteelMuted
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = GunmetalSurface,
+                    border = BorderStroke(1.dp, BorderSlate),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .background(
+                                    if (uiState.dueConceptsCount > 0) PanelAmberDim else LogixGreenDim,
+                                    CircleShape
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Shield,
+                                contentDescription = "Shield Status",
+                                tint = if (uiState.dueConceptsCount > 0) PanelAmber else LogixGreen,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = if (uiState.armedConcepts.isEmpty()) {
+                                "Ready for Quick Drill"
+                            } else {
+                                "${uiState.overallShieldPercent}% Shield Integrity"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = OffWhiteText,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (uiState.armedConcepts.isEmpty()) {
+                                "Complete Pathway modules to arm personalized spaced repetition, or run a 4-question PLC diagnostic drill now."
+                            } else if (uiState.dueConceptsCount > 0) {
+                                "${uiState.dueConceptsCount} concepts are ready for a 60-second recharge."
+                            } else {
+                                "All ${uiState.armedConcepts.size} armed concepts are strong. Boost anytime for bonus XP."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteelMuted,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = onStartSession,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = LogixGreen,
+                                contentColor = ObsidianBg
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(vertical = 10.dp, horizontal = 16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("start_memory_drill_button")
+                        ) {
+                            Icon(Icons.Filled.Bolt, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (uiState.armedConcepts.isEmpty()) {
+                                    "Start Quick PLC Drill"
+                                } else {
+                                    "Recharge Memory Shield"
+                                },
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.armedConcepts.isNotEmpty()) {
+            item {
+                Text(
+                    text = "ARMED CONCEPTS (${uiState.armedConcepts.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = IndustrialCyan,
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                )
+            }
+
+            items(uiState.armedConcepts, key = { it.reference.id }) { item ->
+                val color = when {
+                    item.effectiveStrength >= 80 -> LogixGreen
+                    item.effectiveStrength >= 55 -> PanelAmber
+                    else -> FaultRed
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = GunmetalSurface,
+                    border = BorderStroke(1.dp, BorderSlate),
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = IndustrialCyanDim
+                                ) {
+                                    Text(
+                                        text = item.reference.mnemonic,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IndustrialCyan,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = item.reference.fullName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = OffWhiteText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${item.effectiveStrength}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = color
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { (item.effectiveStrength / 100f).coerceIn(0f, 1f) },
+                            color = color,
+                            trackColor = RecessedRail,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryReviewSessionView(
+    session: MemorySessionState,
+    onSelectOption: (Int) -> Unit,
+    onSubmitAnswer: () -> Unit,
+    onNextQuestion: () -> Unit,
+    onCloseSession: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (session.isCompleted) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = "Session Complete",
+                tint = LogixGreen,
+                modifier = Modifier.size(64.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Shield Recharged!",
+                style = MaterialTheme.typography.headlineMedium,
+                color = OffWhiteText
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "${session.correctCount} / ${session.questions.size} recalled accurately",
+                style = MaterialTheme.typography.titleMedium,
+                color = IndustrialCyan
+            )
+            Spacer(modifier = Modifier.height(22.dp))
+            Button(
+                onClick = onCloseSession,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LogixGreen,
+                    contentColor = ObsidianBg
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .widthIn(max = 400.dp)
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("memory_finish_button")
+            ) {
+                Text("Back to Memory Shield", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        return
+    }
+
+    val question = session.questions.getOrNull(session.currentIndex) ?: return
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Recall ${session.currentIndex + 1} of ${session.questions.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = IndustrialCyan
+                )
+                IconButton(
+                    onClick = onCloseSession,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close Review", tint = SteelMuted)
+                }
+            }
+
+            Text(
+                text = question.question,
+                style = MaterialTheme.typography.titleLarge,
+                color = OffWhiteText
+            )
+
+            question.ladderSnippet?.let { snippet ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = GunmetalSurface,
+                    border = BorderStroke(1.dp, BorderSlate),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = snippet,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = LogixGreen,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                question.options.forEachIndexed { idx, opt ->
+                    val isSelected = session.selectedOption == idx
+                    val isCorrect = idx == question.correctIndex
+                    val bg = when {
+                        session.isSubmitted && isCorrect -> LogixGreenDim
+                        session.isSubmitted && isSelected && !isCorrect -> FaultRedDim
+                        isSelected -> IndustrialCyanDim
+                        else -> ElevatedCard
+                    }
+                    val border = when {
+                        session.isSubmitted && isCorrect -> LogixGreen
+                        session.isSubmitted && isSelected && !isCorrect -> FaultRed
+                        isSelected -> IndustrialCyan
+                        else -> BorderSlate
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = bg,
+                        border = BorderStroke(1.5.dp, border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(enabled = !session.isSubmitted) { onSelectOption(idx) }
+                            .testTag("memory_option_$idx")
+                    ) {
+                        Text(
+                            text = opt,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = OffWhiteText,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = session.isSubmitted) {
+                val right = session.selectedOption == question.correctIndex
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (right) LogixGreenDim else FaultRedDim,
+                    border = BorderStroke(1.dp, if (right) LogixGreen else FaultRed),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = question.explanation,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = OffWhiteText,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+
+            if (!session.isSubmitted) {
+                Button(
+                    onClick = onSubmitAnswer,
+                    enabled = session.selectedOption != null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = IndustrialCyan,
+                        contentColor = ObsidianBg
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("memory_submit_button")
+                ) {
+                    Text("Check Recall", style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
+                Button(
+                    onClick = onNextQuestion,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = LogixGreen,
+                        contentColor = ObsidianBg
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("memory_next_button")
+                ) {
+                    Text(
+                        text = if (session.currentIndex + 1 >= session.questions.size) "Finish" else "Next Question",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            }
+        }
+    }
+}

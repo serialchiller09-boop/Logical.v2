@@ -1,0 +1,584 @@
+package com.example.plc
+
+import com.example.ui.viewmodel.SandboxTagDef
+import com.example.ui.viewmodel.SandboxTagKind
+
+data class SandboxWorkspaceSnapshot(
+    val programTitle: String,
+    val tags: List<SandboxTagDef>,
+    val rungs: List<LadderRung>,
+    val analogValues: Map<String, Int>,
+    val inputStates: Map<String, Boolean>,
+    val forcedTags: Map<String, Boolean> = emptyMap(),
+    val intValues: Map<String, Int> = emptyMap()
+)
+
+/**
+ * Pure-Kotlin JSON serializer/deserializer for Sandbox workspaces.
+ * Avoids Android-only org.json dependencies so round-trip serialization works
+ * identically on device and in JVM unit tests.
+ */
+object SandboxSerializer {
+
+    fun encode(snapshot: SandboxWorkspaceSnapshot): String = buildString {
+        append('{')
+        appendKey("version"); append(2); append(',')
+        appendKey("programTitle"); appendJsonString(snapshot.programTitle); append(',')
+
+        appendKey("tags"); append('[')
+        snapshot.tags.forEachIndexed { idx, tag ->
+            if (idx > 0) append(',')
+            append('{')
+            appendKey("name"); appendJsonString(tag.name); append(',')
+            appendKey("kind"); appendJsonString(tag.kind.name)
+            append('}')
+        }
+        append("],")
+
+        appendKey("rungs"); append('[')
+        snapshot.rungs.forEachIndexed { idx, rung ->
+            if (idx > 0) append(',')
+            appendRung(rung)
+        }
+        append("],")
+
+        appendKey("analogValues"); append('{')
+        snapshot.analogValues.entries.forEachIndexed { idx, (k, v) ->
+            if (idx > 0) append(',')
+            appendKey(k); append(v)
+        }
+        append("},")
+
+        appendKey("inputStates"); append('{')
+        snapshot.inputStates.entries.forEachIndexed { idx, (k, v) ->
+            if (idx > 0) append(',')
+            appendKey(k); append(v)
+        }
+        append('}')
+
+        if (snapshot.forcedTags.isNotEmpty()) {
+            append(',')
+            appendKey("forcedTags"); append('{')
+            snapshot.forcedTags.entries.forEachIndexed { idx, (k, v) ->
+                if (idx > 0) append(',')
+                appendKey(k); append(v)
+            }
+            append('}')
+        }
+
+        if (snapshot.intValues.isNotEmpty()) {
+            append(',')
+            appendKey("intValues"); append('{')
+            snapshot.intValues.entries.forEachIndexed { idx, (k, v) ->
+                if (idx > 0) append(',')
+                appendKey(k); append(v)
+            }
+            append('}')
+        }
+        append('}')
+    }
+
+    fun decode(json: String): SandboxWorkspaceSnapshot? {
+        return runCatching {
+            val root = JsonReader(json).parseObject()
+            val title = root["programTitle"] as? String ?: "Custom I/O Sandbox"
+
+            val rawTags = (root["tags"] as? List<*>) ?: emptyList<Any?>()
+            val tags = rawTags.mapNotNull { item ->
+                val obj = item as? Map<*, *> ?: return@mapNotNull null
+                val name = obj["name"] as? String ?: return@mapNotNull null
+                val kindName = obj["kind"] as? String ?: return@mapNotNull null
+                val kind = SandboxTagKind.entries.firstOrNull { it.name == kindName }
+                    ?: return@mapNotNull null
+                SandboxTagDef(name = name, kind = kind)
+            }
+
+            val rawRungs = (root["rungs"] as? List<*>) ?: emptyList<Any?>()
+            val rungs = rawRungs.mapIndexedNotNull { idx, item ->
+                val obj = item as? Map<*, *> ?: return@mapIndexedNotNull null
+                parseRung(obj, fallbackIndex = idx)
+            }
+
+            val analogObj = (root["analogValues"] as? Map<*, *>) ?: emptyMap<Any?, Any?>()
+            val analogValues = buildMap {
+                analogObj.forEach { (k, v) ->
+                    val key = k as? String ?: return@forEach
+                    val num = (v as? Number)?.toInt() ?: return@forEach
+                    put(key, num.coerceIn(0, 100))
+                }
+            }
+
+            val inputObj = (root["inputStates"] as? Map<*, *>) ?: emptyMap<Any?, Any?>()
+            val inputStates = buildMap {
+                inputObj.forEach { (k, v) ->
+                    val key = k as? String ?: return@forEach
+                    val state = v as? Boolean ?: return@forEach
+                    put(key, state)
+                }
+            }
+
+            val forcedObj = (root["forcedTags"] as? Map<*, *>) ?: emptyMap<Any?, Any?>()
+            val forcedTags = buildMap {
+                forcedObj.forEach { (k, v) ->
+                    val key = k as? String ?: return@forEach
+                    val state = v as? Boolean ?: return@forEach
+                    put(key, state)
+                }
+            }
+
+            val intObj = (root["intValues"] as? Map<*, *>) ?: emptyMap<Any?, Any?>()
+            val intValues = buildMap {
+                intObj.forEach { (k, v) ->
+                    val key = k as? String ?: return@forEach
+                    val num = (v as? Number)?.toInt() ?: return@forEach
+                    put(key, num)
+                }
+            }
+
+            SandboxWorkspaceSnapshot(
+                programTitle = title,
+                tags = tags,
+                rungs = rungs,
+                analogValues = analogValues,
+                inputStates = inputStates,
+                forcedTags = forcedTags,
+                intValues = intValues
+            )
+        }.getOrNull()
+    }
+
+    private fun StringBuilder.appendRung(rung: LadderRung) {
+        append('{')
+        appendKey("index"); append(rung.index); append(',')
+        appendKey("comment"); appendJsonString(rung.comment); append(',')
+        appendKey("inputs"); append('[')
+        rung.inputs.forEachIndexed { idx, node ->
+            if (idx > 0) append(',')
+            appendNode(node)
+        }
+        append("],")
+        appendKey("outputs"); append('[')
+        rung.outputs.forEachIndexed { idx, out ->
+            if (idx > 0) append(',')
+            appendNode(out)
+        }
+        append(']')
+        append('}')
+    }
+
+    private fun StringBuilder.appendNode(node: LadderNode) {
+        append('{')
+        when (node) {
+            is XicNode -> {
+                appendKey("type"); appendJsonString("XIC"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("label"); appendJsonString(node.label)
+            }
+            is XioNode -> {
+                appendKey("type"); appendJsonString("XIO"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("label"); appendJsonString(node.label)
+            }
+            is GrtNode -> {
+                appendKey("type"); appendJsonString("GRT"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("threshold"); append(node.threshold)
+            }
+            is LesNode -> {
+                appendKey("type"); appendJsonString("LES"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("threshold"); append(node.threshold)
+            }
+            is EquNode -> {
+                appendKey("type"); appendJsonString("EQU"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("compareValue"); append(node.compareValue)
+            }
+            is LimNode -> {
+                appendKey("type"); appendJsonString("LIM"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("lowLimit"); append(node.lowLimit); append(',')
+                appendKey("highLimit"); append(node.highLimit)
+            }
+            is OsrNode -> {
+                appendKey("type"); appendJsonString("OSR"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("storageTag"); appendJsonString(node.storageTag); append(',')
+                appendKey("outputBitTag"); appendJsonString(node.outputBitTag)
+            }
+            is ParallelBranchNode -> {
+                appendKey("type"); appendJsonString("PARALLEL"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("branches"); append('[')
+                node.branches.forEachIndexed { bIdx, branch ->
+                    if (bIdx > 0) append(',')
+                    append('[')
+                    branch.forEachIndexed { nIdx, child ->
+                        if (nIdx > 0) append(',')
+                        appendNode(child)
+                    }
+                    append(']')
+                }
+                append(']')
+            }
+            is OteNode -> {
+                appendKey("type"); appendJsonString("OTE"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag)
+            }
+            is OtlNode -> {
+                appendKey("type"); appendJsonString("OTL"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag)
+            }
+            is OtuNode -> {
+                appendKey("type"); appendJsonString("OTU"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag)
+            }
+            is TonNode -> {
+                appendKey("type"); appendJsonString("TON"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("presetMs"); append(node.presetMs)
+            }
+            is TofNode -> {
+                appendKey("type"); appendJsonString("TOF"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("presetMs"); append(node.presetMs)
+            }
+            is RtoNode -> {
+                appendKey("type"); appendJsonString("RTO"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("presetMs"); append(node.presetMs)
+            }
+            is CtuNode -> {
+                appendKey("type"); appendJsonString("CTU"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("presetCount"); append(node.presetCount)
+            }
+            is CtdNode -> {
+                appendKey("type"); appendJsonString("CTD"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag); append(',')
+                appendKey("presetCount"); append(node.presetCount)
+            }
+            is ResNode -> {
+                appendKey("type"); appendJsonString("RES"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag)
+            }
+            is MovNode -> {
+                appendKey("type"); appendJsonString("MOV"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                if (node.sourceTag != null) {
+                    appendKey("sourceTag"); appendJsonString(node.sourceTag); append(',')
+                }
+                appendKey("sourceLiteral"); append(node.sourceLiteral); append(',')
+                appendKey("destTag"); appendJsonString(node.destTag)
+            }
+        }
+        append('}')
+    }
+
+    private fun parseRung(obj: Map<*, *>, fallbackIndex: Int): LadderRung {
+        val index = (obj["index"] as? Number)?.toInt() ?: fallbackIndex
+        val comment = obj["comment"] as? String ?: ""
+        val inputs = ((obj["inputs"] as? List<*>) ?: emptyList<Any?>()).mapNotNull { item ->
+            (item as? Map<*, *>)?.let(::parseNode)
+        }
+        val outputs = ((obj["outputs"] as? List<*>) ?: emptyList<Any?>()).mapNotNull { item ->
+            (item as? Map<*, *>)?.let(::parseNode) as? OutputInstruction
+        }
+        return LadderRung(
+            index = index,
+            comment = comment,
+            inputs = inputs,
+            outputs = outputs
+        )
+    }
+
+    private fun parseNode(obj: Map<*, *>): LadderNode? {
+        val type = obj["type"] as? String ?: return null
+        val id = obj["id"] as? String ?: return null
+        return when (type) {
+            "XIC" -> {
+                val tag = obj["tag"] as? String ?: return null
+                val label = obj["label"] as? String ?: tag
+                XicNode(id = id, tag = tag, label = label)
+            }
+            "XIO" -> {
+                val tag = obj["tag"] as? String ?: return null
+                val label = obj["label"] as? String ?: tag
+                XioNode(id = id, tag = tag, label = label)
+            }
+            "GRT" -> {
+                val tag = obj["tag"] as? String ?: return null
+                val threshold = (obj["threshold"] as? Number)?.toInt() ?: 50
+                GrtNode(id = id, tag = tag, threshold = threshold)
+            }
+            "LES" -> {
+                val tag = obj["tag"] as? String ?: return null
+                val threshold = (obj["threshold"] as? Number)?.toInt() ?: 50
+                LesNode(id = id, tag = tag, threshold = threshold)
+            }
+            "EQU" -> {
+                val tag = obj["tag"] as? String ?: return null
+                val compareValue = (obj["compareValue"] as? Number)?.toInt() ?: 0
+                EquNode(id = id, tag = tag, compareValue = compareValue)
+            }
+            "LIM" -> {
+                val tag = obj["tag"] as? String ?: return null
+                val lowLimit = (obj["lowLimit"] as? Number)?.toInt() ?: 0
+                val highLimit = (obj["highLimit"] as? Number)?.toInt() ?: 50
+                LimNode(id = id, tag = tag, lowLimit = lowLimit, highLimit = highLimit)
+            }
+            "OSR" -> {
+                val storageTag = obj["storageTag"] as? String ?: return null
+                val outputBitTag = obj["outputBitTag"] as? String ?: return null
+                OsrNode(id = id, storageTag = storageTag, outputBitTag = outputBitTag)
+            }
+            "PARALLEL" -> {
+                val rawBranches = (obj["branches"] as? List<*>) ?: return null
+                val branches = rawBranches.map { branchItem ->
+                    val rawNodes = (branchItem as? List<*>) ?: emptyList<Any?>()
+                    rawNodes.mapNotNull { child ->
+                        (child as? Map<*, *>)?.let(::parseNode)
+                    }
+                }.filter { it.isNotEmpty() }
+                ParallelBranchNode(id = id, branches = branches)
+            }
+            "OTE" -> OteNode(id = id, tag = obj["tag"] as? String ?: return null)
+            "OTL" -> OtlNode(id = id, tag = obj["tag"] as? String ?: return null)
+            "OTU" -> OtuNode(id = id, tag = obj["tag"] as? String ?: return null)
+            "TON" -> TonNode(
+                id = id,
+                tag = obj["tag"] as? String ?: return null,
+                presetMs = (obj["presetMs"] as? Number)?.toLong() ?: 1500L
+            )
+            "TOF" -> TofNode(
+                id = id,
+                tag = obj["tag"] as? String ?: return null,
+                presetMs = (obj["presetMs"] as? Number)?.toLong() ?: 1500L
+            )
+            "RTO" -> RtoNode(
+                id = id,
+                tag = obj["tag"] as? String ?: return null,
+                presetMs = (obj["presetMs"] as? Number)?.toLong() ?: 1500L
+            )
+            "CTU" -> CtuNode(
+                id = id,
+                tag = obj["tag"] as? String ?: return null,
+                presetCount = (obj["presetCount"] as? Number)?.toInt() ?: 3
+            )
+            "CTD" -> CtdNode(
+                id = id,
+                tag = obj["tag"] as? String ?: return null,
+                presetCount = (obj["presetCount"] as? Number)?.toInt() ?: 0
+            )
+            "RES" -> ResNode(id = id, tag = obj["tag"] as? String ?: return null)
+            "MOV" -> {
+                val destTag = obj["destTag"] as? String ?: return null
+                val sourceTag = obj["sourceTag"] as? String
+                val sourceLiteral = (obj["sourceLiteral"] as? Number)?.toInt() ?: 0
+                MovNode(
+                    id = id,
+                    sourceTag = sourceTag,
+                    sourceLiteral = sourceLiteral,
+                    destTag = destTag
+                )
+            }
+            else -> null
+        }
+    }
+
+    private fun StringBuilder.appendKey(key: String) {
+        appendJsonString(key)
+        append(':')
+    }
+
+    private fun StringBuilder.appendJsonString(value: String) {
+        append('"')
+        value.forEach { ch ->
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                else -> {
+                    if (ch < ' ') {
+                        append("\\u%04x".format(ch.code))
+                    } else {
+                        append(ch)
+                    }
+                }
+            }
+        }
+        append('"')
+    }
+
+    private class JsonReader(private val input: String) {
+        private var pos = 0
+
+        fun parseObject(): Map<String, Any?> {
+            skipWhitespace()
+            expect('{')
+            val map = linkedMapOf<String, Any?>()
+            skipWhitespace()
+            if (peek() == '}') {
+                pos++
+                return map
+            }
+            while (true) {
+                skipWhitespace()
+                val key = parseString()
+                skipWhitespace()
+                expect(':')
+                val value = parseValue()
+                map[key] = value
+                skipWhitespace()
+                when (peek()) {
+                    ',' -> pos++
+                    '}' -> {
+                        pos++
+                        return map
+                    }
+                    else -> error("Expected ',' or '}' at position $pos")
+                }
+            }
+        }
+
+        private fun parseArray(): List<Any?> {
+            expect('[')
+            val list = mutableListOf<Any?>()
+            skipWhitespace()
+            if (peek() == ']') {
+                pos++
+                return list
+            }
+            while (true) {
+                list += parseValue()
+                skipWhitespace()
+                when (peek()) {
+                    ',' -> pos++
+                    ']' -> {
+                        pos++
+                        return list
+                    }
+                    else -> error("Expected ',' or ']' at position $pos")
+                }
+            }
+        }
+
+        private fun parseValue(): Any? {
+            skipWhitespace()
+            return when (val ch = peek()) {
+                '{' -> parseObject()
+                '[' -> parseArray()
+                '"' -> parseString()
+                't' -> {
+                    expectLiteral("true")
+                    true
+                }
+                'f' -> {
+                    expectLiteral("false")
+                    false
+                }
+                'n' -> {
+                    expectLiteral("null")
+                    null
+                }
+                '-', in '0'..'9' -> parseNumber()
+                else -> error("Unexpected character '$ch' at position $pos")
+            }
+        }
+
+        private fun parseString(): String {
+            expect('"')
+            val sb = StringBuilder()
+            while (pos < input.length) {
+                val ch = input[pos++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (pos >= input.length) error("Unterminated escape")
+                        when (val esc = input[pos++]) {
+                            '"', '\\', '/' -> sb.append(esc)
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'u' -> {
+                                if (pos + 4 > input.length) error("Invalid unicode escape")
+                                val code = input.substring(pos, pos + 4).toInt(16)
+                                pos += 4
+                                sb.append(code.toChar())
+                            }
+                            else -> sb.append(esc)
+                        }
+                    }
+                    else -> sb.append(ch)
+                }
+            }
+            error("Unterminated string")
+        }
+
+        private fun parseNumber(): Number {
+            val start = pos
+            if (peek() == '-') pos++
+            while (pos < input.length && input[pos] in '0'..'9') pos++
+            var isDouble = false
+            if (pos < input.length && input[pos] == '.') {
+                isDouble = true
+                pos++
+                while (pos < input.length && input[pos] in '0'..'9') pos++
+            }
+            if (pos < input.length && (input[pos] == 'e' || input[pos] == 'E')) {
+                isDouble = true
+                pos++
+                if (pos < input.length && (input[pos] == '+' || input[pos] == '-')) pos++
+                while (pos < input.length && input[pos] in '0'..'9') pos++
+            }
+            val token = input.substring(start, pos)
+            return if (isDouble) token.toDouble() else token.toLong()
+        }
+
+        private fun expectLiteral(literal: String) {
+            if (!input.startsWith(literal, pos)) {
+                error("Expected '$literal' at position $pos")
+            }
+            pos += literal.length
+        }
+
+        private fun expect(expected: Char) {
+            if (pos >= input.length || input[pos] != expected) {
+                error("Expected '$expected' at position $pos")
+            }
+            pos++
+        }
+
+        private fun peek(): Char {
+            if (pos >= input.length) error("Unexpected end of JSON")
+            return input[pos]
+        }
+
+        private fun skipWhitespace() {
+            while (pos < input.length && input[pos].isWhitespace()) {
+                pos++
+            }
+        }
+    }
+}

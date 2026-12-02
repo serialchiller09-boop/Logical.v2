@@ -1,0 +1,535 @@
+package com.example.data.curriculum
+
+import com.example.plc.CtdNode
+import com.example.plc.CtuNode
+import com.example.plc.GrtNode
+import com.example.plc.IoControlSpec
+import com.example.plc.IoControlType
+import com.example.plc.LadderProgram
+import com.example.plc.LadderRung
+import com.example.plc.LesNode
+import com.example.plc.OsrNode
+import com.example.plc.OteNode
+import com.example.plc.OtlNode
+import com.example.plc.OtuNode
+import com.example.plc.ParallelBranchNode
+import com.example.plc.ResNode
+import com.example.plc.RtoNode
+import com.example.plc.TofNode
+import com.example.plc.TonNode
+import com.example.plc.XicNode
+import com.example.plc.XioNode
+import com.example.ui.viewmodel.SandboxTagDef
+import com.example.ui.viewmodel.SandboxTagKind
+
+enum class KnowledgeTemplateCategory(val label: String) {
+    ALL("All"),
+    MOTOR_CONTROL("Motor Control"),
+    TIMERS("Timers"),
+    COUNTERS("Counters"),
+    SAFETY_ANALOG("Safety & Analog")
+}
+
+data class KnowledgeTemplateTagInfo(
+    val tag: String,
+    val role: String,
+    val kind: SandboxTagKind
+)
+
+data class KnowledgeTemplate(
+    val id: String,
+    val title: String,
+    val shortCode: String,
+    val category: KnowledgeTemplateCategory,
+    val difficulty: String,
+    val summary: String,
+    val benchTemplateId: String,
+    val program: LadderProgram,
+    val ioControls: List<IoControlSpec>,
+    val analogValues: Map<String, Int> = emptyMap(),
+    val tagGuide: List<KnowledgeTemplateTagInfo>,
+    val studyWalkthrough: List<String>,
+    val commonMistake: String
+)
+
+object KnowledgeTemplateCatalog {
+
+    val templates: List<KnowledgeTemplate> = listOf(
+        KnowledgeTemplate(
+            id = "kb_start_stop_seal",
+            title = "Start-Stop-Seal",
+            shortCode = "3-WIRE",
+            category = KnowledgeTemplateCategory.MOTOR_CONTROL,
+            difficulty = "Foundational",
+            summary = "Standard Allen-Bradley 3-wire holding circuit: momentary Start_PB latches Motor_Run around itself until Stop_NC opens.",
+            benchTemplateId = "bench_seal_in",
+            program = LadderProgram(
+                title = "Start-Stop-Seal (3-Wire)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Seal Motor_Run around Start_PB; Stop_NC breaks latch",
+                        inputs = listOf(
+                            ParallelBranchNode(
+                                id = "kb_sss_br",
+                                branches = listOf(
+                                    listOf(XicNode("kb_sss_1", "Start_PB")),
+                                    listOf(XicNode("kb_sss_2", "Motor_Run"))
+                                )
+                            ),
+                            XicNode("kb_sss_3", "Stop_NC")
+                        ),
+                        outputs = listOf(OteNode("kb_sss_o1", "Motor_Run"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Pilot LED_G1 mirrors Motor_Run status",
+                        inputs = listOf(XicNode("kb_sss_4", "Motor_Run")),
+                        outputs = listOf(OteNode("kb_sss_o2", "LED_G1"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Start_PB", "Start_PB", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Stop_NC", "Stop_NC", IoControlType.MOMENTARY_NC, true)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Start_PB", "Momentary NO Start pushbutton", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Stop_NC", "Fail-safe NC Stop pushbutton (1 when healthy)", SandboxTagKind.INPUT_NC),
+                KnowledgeTemplateTagInfo("Motor_Run", "Internal holding coil & motor starter bit", SandboxTagKind.COIL_BOOL),
+                KnowledgeTemplateTagInfo("LED_G1", "Green run status pilot light", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "At idle, Stop_NC is 1 (closed), Start_PB is 0, and Motor_Run is 0, so both parallel legs are open.",
+                "Pressing Start_PB completes the upper branch to Stop_NC and energizes OTE(Motor_Run) = 1.",
+                "On the next scan, XIC(Motor_Run) in the lower branch seals power around Start_PB even after release.",
+                "Pressing Stop_NC drops Stop_NC to 0, breaking continuity after the branch and dropping Motor_Run safely."
+            ),
+            commonMistake = "Using XIO instead of XIC on a physically Normally-Closed Stop pushbutton, or placing Stop inside the Start branch instead of in series outside it."
+        ),
+        KnowledgeTemplate(
+            id = "kb_timer_on_delay",
+            title = "Timer-On-Delay",
+            shortCode = "TON",
+            category = KnowledgeTemplateCategory.TIMERS,
+            difficulty = "Core",
+            summary = "Pre-start conveyor delay using TON status bits: .TT sounds a warning horn while timing, then .DN starts the conveyor.",
+            benchTemplateId = "bench_ton_delay",
+            program = LadderProgram(
+                title = "Timer-On-Delay (TON)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Charge 2000ms On-Delay timer while Aux_Switch is ON",
+                        inputs = listOf(XicNode("kb_ton_1", "Aux_Switch")),
+                        outputs = listOf(TonNode("kb_ton_t1", "Startup_Tmr", 2000L))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Sound amber pre-start beacon while timing (.TT = 1)",
+                        inputs = listOf(XicNode("kb_ton_2", "Startup_Tmr.TT")),
+                        outputs = listOf(OteNode("kb_ton_o1", "LED_A1"))
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Energize green conveyor run LED once done (.DN = 1)",
+                        inputs = listOf(XicNode("kb_ton_3", "Startup_Tmr.DN")),
+                        outputs = listOf(OteNode("kb_ton_o2", "LED_G2"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Aux_Switch", "Aux_Switch", IoControlType.SELECTOR_SWITCH, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Aux_Switch", "Maintained start selector switch", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("LED_A1", "Amber pre-start warning horn (.TT)", SandboxTagKind.LED_AMBER),
+                KnowledgeTemplateTagInfo("LED_G2", "Green conveyor run output (.DN)", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "Turn Aux_Switch ON: Startup_Tmr.EN becomes 1 immediately and ACC begins counting toward PRE = 2000ms.",
+                "While ACC < 2000ms, Startup_Tmr.TT is 1, lighting Amber LED_A1 as a pre-start warning.",
+                "When ACC reaches 2000ms, .TT drops to 0 and .DN latches to 1—silencing LED_A1 and energizing Green LED_G2.",
+                "Turning Aux_Switch OFF immediately resets ACC to 0 and clears .EN, .TT, and .DN because TON is non-retentive."
+            ),
+            commonMistake = "Expecting a TON to retain its elapsed .ACC value if the enable rung flickers false for a single scan."
+        ),
+        KnowledgeTemplate(
+            id = "kb_counter_up",
+            title = "Counter-Up",
+            shortCode = "CTU",
+            category = KnowledgeTemplateCategory.COUNTERS,
+            difficulty = "Core",
+            summary = "Rising-edge batch counter with CTU (PRE = 4), .DN batch-complete indicator, and level-triggered RES instruction.",
+            benchTemplateId = "bench_counter",
+            program = LadderProgram(
+                title = "Counter-Up (CTU + RES)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Count rising edges on Part_Sensor up to PRE = 4",
+                        inputs = listOf(XicNode("kb_ctu_1", "Part_Sensor")),
+                        outputs = listOf(CtuNode("kb_ctu_c1", "Batch_Cnt", 4))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Light LED_G3 when Batch_Cnt.DN is true (ACC >= 4)",
+                        inputs = listOf(XicNode("kb_ctu_2", "Batch_Cnt.DN")),
+                        outputs = listOf(OteNode("kb_ctu_o1", "LED_G3"))
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Clear Batch_Cnt.ACC and .DN when Reset_PB closes",
+                        inputs = listOf(XicNode("kb_ctu_3", "Reset_PB")),
+                        outputs = listOf(ResNode("kb_ctu_r1", "Batch_Cnt"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Part_Sensor", "Part_Sensor", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Reset_PB", "Reset_PB", IoControlType.MOMENTARY_NO, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Part_Sensor", "Photo-eye pulse input (rising-edge counted)", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Reset_PB", "Batch reset pushbutton firing RES", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("LED_G3", "Green pallet-full indicator (.DN)", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "CTU inspects its previous-scan bit (.CU) and adds +1 to ACC only when Part_Sensor transitions from 0 to 1.",
+                "Even if a part blocks Part_Sensor for many scans, ACC increments only once per arrival.",
+                "After 4 pulses, ACC >= PRE (4), setting Batch_Cnt.DN = 1 and energizing Green LED_G3.",
+                "Pressing Reset_PB runs RES(Batch_Cnt), zeroing ACC and clearing .DN for the next batch."
+            ),
+            commonMistake = "Leaving a maintained selector ON for the RES rung, which zeroes ACC every scan and blocks all counting."
+        ),
+        KnowledgeTemplate(
+            id = "kb_timer_off_delay",
+            title = "Timer-Off-Delay",
+            shortCode = "TOF",
+            category = KnowledgeTemplateCategory.TIMERS,
+            difficulty = "Core",
+            summary = "Post-run cooling fan overrun: TOF energizes .DN immediately when active and holds it ON for 2.5s after turn-off.",
+            benchTemplateId = "bench_tof",
+            program = LadderProgram(
+                title = "Timer-Off-Delay (TOF)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Hold Cool_Tmr.DN for 2500ms after Heater_On drops",
+                        inputs = listOf(XicNode("kb_tof_1", "Heater_On")),
+                        outputs = listOf(TofNode("kb_tof_t1", "Cool_Tmr", 2500L))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Run green Cool_Fan LED_G4 while Cool_Tmr.DN is 1",
+                        inputs = listOf(XicNode("kb_tof_2", "Cool_Tmr.DN")),
+                        outputs = listOf(OteNode("kb_tof_o1", "LED_G4"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Heater_On", "Heater_On", IoControlType.SELECTOR_SWITCH, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Heater_On", "Heater enable selector switch", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("LED_G4", "Green cooling fan status (.DN)", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "Flip Heater_On ON: Cool_Tmr.EN and Cool_Tmr.DN both go to 1 immediately while ACC stays 0.",
+                "Green LED_G4 turns ON right away so the cooling fan runs alongside the heater.",
+                "Flip Heater_On OFF: .EN drops to 0, .TT becomes 1, and ACC counts up toward 2500ms while keeping .DN = 1.",
+                "Once ACC reaches 2500ms, .TT and .DN drop to 0 and the cooling fan stops."
+            ),
+            commonMistake = "Assuming TOF .TT is true while the input is ON—on a TOF, .TT is true during the off-delay countdown when the rung is FALSE."
+        ),
+        KnowledgeTemplate(
+            id = "kb_latch_unlatch",
+            title = "Fault Trap (OTL / OTU)",
+            shortCode = "OTL/U",
+            category = KnowledgeTemplateCategory.MOTOR_CONTROL,
+            difficulty = "Core",
+            summary = "Retentive OTL/OTU alarm trap that captures brief overload spikes and prevents reset until the fault clears.",
+            benchTemplateId = "bench_fault_trap",
+            program = LadderProgram(
+                title = "Retentive Fault Trap (OTL/OTU)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Latch Fault_Lamp ON on momentary Overload_Trip",
+                        inputs = listOf(XicNode("kb_lt_1", "Overload_Trip")),
+                        outputs = listOf(OtlNode("kb_lt_o1", "Fault_Lamp"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Unlatch Fault_Lamp only when Overload_Trip is clear (0)",
+                        inputs = listOf(
+                            XicNode("kb_lt_2", "Reset_Fault_PB"),
+                            XioNode("kb_lt_3", "Overload_Trip")
+                        ),
+                        outputs = listOf(OtuNode("kb_lt_o2", "Fault_Lamp"))
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Drive Amber fault beacon LED_A2 from Fault_Lamp",
+                        inputs = listOf(XicNode("kb_lt_4", "Fault_Lamp")),
+                        outputs = listOf(OteNode("kb_lt_o3", "LED_A2"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Overload_Trip", "Overload_Trip", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Reset_Fault_PB", "Reset_Fault_PB", IoControlType.MOMENTARY_NO, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Overload_Trip", "Momentary trip input spike", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Reset_Fault_PB", "Operator fault-reset pushbutton", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Fault_Lamp", "Retentive fault memory bit", SandboxTagKind.COIL_BOOL),
+                KnowledgeTemplateTagInfo("LED_A2", "Amber fault beacon indicator", SandboxTagKind.LED_AMBER)
+            ),
+            studyWalkthrough = listOf(
+                "A brief pulse on Overload_Trip executes OTL(Fault_Lamp), writing 1 into Fault_Lamp.",
+                "When Overload_Trip drops back to 0, OTL does nothing—Fault_Lamp stays 1 and LED_A2 stays lit.",
+                "Pressing Reset_Fault_PB fires OTU(Fault_Lamp) to clear it to 0, interlocked with XIO(Overload_Trip) so active faults cannot be bypassed."
+            ),
+            commonMistake = "Using OTL/OTU for hazardous motion coils instead of a non-retentive 3-wire OTE seal-in circuit."
+        ),
+        KnowledgeTemplate(
+            id = "kb_cascaded_flasher",
+            title = "Cascaded TON Flasher",
+            shortCode = "OSC",
+            category = KnowledgeTemplateCategory.TIMERS,
+            difficulty = "Intermediate",
+            summary = "Self-resetting dual-TON oscillator that toggles an alarm beacon at a steady 50% duty cycle.",
+            benchTemplateId = "bench_flasher",
+            program = LadderProgram(
+                title = "Cascaded Dual-TON Flasher",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "OFF-phase timer (800ms); XIO(Tmr_Off.DN) auto-resets loop",
+                        inputs = listOf(
+                            XicNode("kb_fl_1", "Enable_Flash"),
+                            XioNode("kb_fl_2", "Tmr_Off.DN")
+                        ),
+                        outputs = listOf(TonNode("kb_fl_t1", "Tmr_On", 800L))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "ON-phase timer (800ms) starts when Tmr_On finishes",
+                        inputs = listOf(XicNode("kb_fl_3", "Tmr_On.DN")),
+                        outputs = listOf(TonNode("kb_fl_t2", "Tmr_Off", 800L))
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Light Amber LED_A1 during ON-phase",
+                        inputs = listOf(XicNode("kb_fl_4", "Tmr_On.DN")),
+                        outputs = listOf(OteNode("kb_fl_o1", "LED_A1"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Enable_Flash", "Enable_Flash", IoControlType.SELECTOR_SWITCH, true)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Enable_Flash", "Master oscillator enable switch", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("LED_A1", "Amber flashing alarm beacon", SandboxTagKind.LED_AMBER)
+            ),
+            studyWalkthrough = listOf(
+                "When Enable_Flash is 1 and Tmr_Off.DN is 0, Tmr_On times 800ms (beacon OFF phase).",
+                "When Tmr_On.DN becomes 1, Rung 2 lights LED_A1 and Rung 1 starts Tmr_Off (800ms ON phase).",
+                "The instant Tmr_Off finishes, Tmr_Off.DN = 1 makes XIO(Tmr_Off.DN) false on the next scan, resetting both timers cleanly."
+            ),
+            commonMistake = "Driving the beacon off Tmr_Off.DN instead of Tmr_On.DN—Tmr_Off.DN is only true for a single scan!"
+        ),
+        KnowledgeTemplate(
+            id = "kb_analog_high_limit",
+            title = "Analog Threshold Monitor",
+            shortCode = "GRT/LES",
+            category = KnowledgeTemplateCategory.SAFETY_ANALOG,
+            difficulty = "Intermediate",
+            summary = "Dual comparator monitoring an Analog Out Potentiometer: LES drives safe green LED, GRT trips high-limit amber alarm.",
+            benchTemplateId = "bench_analog_alarm",
+            program = LadderProgram(
+                title = "Analog Threshold Monitor",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Safe operating band: AO_Pot_1 < 75% lights LED_G5",
+                        inputs = listOf(LesNode("kb_an_1", "AO_Pot_1", 75)),
+                        outputs = listOf(OteNode("kb_an_o1", "LED_G5"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "High-limit warning: AO_Pot_1 > 74% trips LED_A2",
+                        inputs = listOf(GrtNode("kb_an_2", "AO_Pot_1", 74)),
+                        outputs = listOf(OteNode("kb_an_o2", "LED_A2"))
+                    )
+                )
+            ),
+            ioControls = emptyList(),
+            analogValues = mapOf("AO_Pot_1" to 40, "AO_Pot_2" to 0),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("AO_Pot_1", "Analog Out potentiometer (0–100% / 0–10V)", SandboxTagKind.ANALOG_POT),
+                KnowledgeTemplateTagInfo("LED_G5", "Green normal-band indicator (< 75%)", SandboxTagKind.LED_GREEN),
+                KnowledgeTemplateTagInfo("LED_A2", "Amber high-limit alarm (> 74%)", SandboxTagKind.LED_AMBER)
+            ),
+            studyWalkthrough = listOf(
+                "Compare instructions (GRT and LES) read live integer/percentage tags during the logic scan.",
+                "Below 75%, LES(AO_Pot_1 < 75) conducts power to energize Green LED_G5.",
+                "Sweep AO_Pot_1 to 75% or above: LES opens, GRT(AO_Pot_1 > 74) closes, and Amber LED_A2 trips cleanly without double-coiling."
+            ),
+            commonMistake = "Driving the same LED tag with two separate OTE rungs for normal vs fault bands instead of assigning separate outputs or combining branches."
+        ),
+        KnowledgeTemplate(
+            id = "kb_rto_runtime",
+            title = "Retentive Runtime Timer (RTO)",
+            shortCode = "RTO",
+            category = KnowledgeTemplateCategory.TIMERS,
+            difficulty = "Intermediate",
+            summary = "Accumulates cumulative pump run hours across start/stop cycles without losing .ACC—only RES clears a retentive timer.",
+            benchTemplateId = "bench_ton_delay",
+            program = LadderProgram(
+                title = "Retentive Runtime Timer (RTO)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Accumulate runtime up to 3000ms even if Pump_Run stops",
+                        inputs = listOf(XicNode("kb_rto_1", "Pump_Run")),
+                        outputs = listOf(RtoNode("kb_rto_t1", "Runtime_Tmr", 3000L))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Light Amber LED_A1 when maintenance interval (.DN) is due",
+                        inputs = listOf(XicNode("kb_rto_2", "Runtime_Tmr.DN")),
+                        outputs = listOf(OteNode("kb_rto_o1", "LED_A1"))
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Technician presses Maint_Reset_PB to clear RTO .ACC & .DN",
+                        inputs = listOf(XicNode("kb_rto_3", "Maint_Reset_PB")),
+                        outputs = listOf(ResNode("kb_rto_r1", "Runtime_Tmr"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Pump_Run", "Pump_Run", IoControlType.SELECTOR_SWITCH, false),
+                IoControlSpec("Maint_Reset_PB", "Maint_Reset_PB", IoControlType.MOMENTARY_NO, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Pump_Run", "Maintained pump run selector switch", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("Maint_Reset_PB", "Technician maintenance reset pushbutton", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("LED_A1", "Amber service-due alert (.DN)", SandboxTagKind.LED_AMBER)
+            ),
+            studyWalkthrough = listOf(
+                "Turn Pump_Run ON for 1 second, then OFF: notice Runtime_Tmr.ACC freezes at ~1000ms instead of dropping to 0.",
+                "Turn Pump_Run back ON: ACC resumes climbing from 1000ms toward PRE = 3000ms.",
+                "Once ACC hits 3000ms, Runtime_Tmr.DN latches to 1 and stays 1 even after Pump_Run turns OFF.",
+                "Pulse Maint_Reset_PB to execute RES(Runtime_Tmr), zeroing ACC and clearing the maintenance alert."
+            ),
+            commonMistake = "Adding an RTO without a dedicated RES rung—unlike TON, an RTO will stay Done forever once PRE is reached."
+        ),
+        KnowledgeTemplate(
+            id = "kb_up_down_counter",
+            title = "Up/Down Part Counter (CTU/CTD)",
+            shortCode = "CTU/CTD",
+            category = KnowledgeTemplateCategory.COUNTERS,
+            difficulty = "Intermediate",
+            summary = "Bi-directional zone tracker sharing one Counter tag: Entry_Sensor counts +1 via CTU, Exit_Sensor counts -1 via CTD.",
+            benchTemplateId = "bench_counter",
+            program = LadderProgram(
+                title = "Up/Down Zone Counter (CTU + CTD)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Entry_Sensor increments shared Zone_Cnt (PRE = 3)",
+                        inputs = listOf(XicNode("kb_ud_1", "Entry_Sensor")),
+                        outputs = listOf(CtuNode("kb_ud_c1", "Zone_Cnt", 3))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Exit_Sensor decrements shared Zone_Cnt by 1",
+                        inputs = listOf(XicNode("kb_ud_2", "Exit_Sensor")),
+                        outputs = listOf(CtdNode("kb_ud_c2", "Zone_Cnt", 3))
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Light LED_G3 when zone hits capacity (.DN = 1)",
+                        inputs = listOf(XicNode("kb_ud_3", "Zone_Cnt.DN")),
+                        outputs = listOf(OteNode("kb_ud_o1", "LED_G3"))
+                    ),
+                    LadderRung(
+                        index = 3,
+                        comment = "Zero shared Zone_Cnt via RES",
+                        inputs = listOf(XicNode("kb_ud_4", "Reset_Zone_PB")),
+                        outputs = listOf(ResNode("kb_ud_r1", "Zone_Cnt"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Entry_Sensor", "Entry_Sensor", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Exit_Sensor", "Exit_Sensor", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Reset_Zone_PB", "Reset_Zone_PB", IoControlType.MOMENTARY_NO, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Entry_Sensor", "Part-in sensor (CTU +1)", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Exit_Sensor", "Part-out sensor (CTD -1)", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Reset_Zone_PB", "Zone clear pushbutton (RES)", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("LED_G3", "Green zone-at-capacity lamp (.DN)", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "Both CTU and CTD address the exact same Zone_Cnt counter structure in controller memory.",
+                "Pulse Entry_Sensor 3 times: ACC climbs 0 -> 1 -> 2 -> 3, setting Zone_Cnt.DN = 1 and lighting LED_G3.",
+                "Pulse Exit_Sensor once: CTD subtracts 1 (ACC = 2), automatically dropping Zone_Cnt.DN back to 0!",
+                "Check the Watch Table to observe .CU, .CD, and .DN bits updating independently on each rising edge."
+            ),
+            commonMistake = "Giving CTU and CTD different counter tag names instead of sharing the same Counter structure."
+        ),
+        KnowledgeTemplate(
+            id = "kb_one_shot_rising",
+            title = "One-Shot Edge Trigger (OSR)",
+            shortCode = "OSR",
+            category = KnowledgeTemplateCategory.MOTOR_CONTROL,
+            difficulty = "Intermediate",
+            summary = "Converts a sustained input into a clean single-scan pulse using OSR, firing an OTL alarm without blocking manual reset.",
+            benchTemplateId = "bench_fault_trap",
+            program = LadderProgram(
+                title = "One-Shot Rising Edge (OSR)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "OSR pulses OneShot_Pulse for 1 scan when Aux_Switch closes",
+                        inputs = listOf(
+                            XicNode("kb_osr_1", "Aux_Switch"),
+                            OsrNode("kb_osr_n1", storageTag = "Edge_SB", outputBitTag = "OneShot_Pulse")
+                        ),
+                        outputs = listOf(OtlNode("kb_osr_o1", "LED_G1"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Acknowledge_PB can unlatch LED_G1 even while Aux_Switch stays ON",
+                        inputs = listOf(XicNode("kb_osr_2", "Acknowledge_PB")),
+                        outputs = listOf(OtuNode("kb_osr_o2", "LED_G1"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Aux_Switch", "Aux_Switch", IoControlType.SELECTOR_SWITCH, false),
+                IoControlSpec("Acknowledge_PB", "Acknowledge_PB", IoControlType.MOMENTARY_NO, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Aux_Switch", "Maintained alarm condition selector", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("Acknowledge_PB", "Operator silence/reset pushbutton", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("OneShot_Pulse", "1-scan OSR output bit (OB)", SandboxTagKind.COIL_BOOL),
+                KnowledgeTemplateTagInfo("LED_G1", "Latched notification indicator", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "Turn Aux_Switch ON: OSR detects the 0 -> 1 edge, sets OneShot_Pulse = 1 for exactly ONE scan, and latches LED_G1.",
+                "On the very next scan, Edge_SB remembers Aux_Switch was already true, so OSR drops OneShot_Pulse back to 0.",
+                "Press Acknowledge_PB while Aux_Switch is STILL ON: OTU clears LED_G1 and it stays off because OSR won't re-trigger until Aux_Switch cycles OFF then ON again!"
+            ),
+            commonMistake = "Reusing the same OSR Storage Bit across two different rungs—each OSR needs its own unique Storage Bit."
+        )
+    )
+
+    fun findTemplate(id: String): KnowledgeTemplate? = templates.firstOrNull { it.id == id }
+}

@@ -1,0 +1,119 @@
+package com.example
+
+import com.example.data.curriculum.TroubleshootingCatalog
+import com.example.plc.LimNode
+import com.example.plc.MovNode
+import com.example.plc.XicNode
+import com.example.plc.XioNode
+import com.example.ui.viewmodel.RepairOutputType
+import com.example.ui.viewmodel.TroubleshootingViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TroubleshootingCatalogTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setupMainDispatcher() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDownMainDispatcher() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `every faulty starter program fails verification before repair`() {
+        assertEquals(8, TroubleshootingCatalog.challenges.size)
+
+        TroubleshootingCatalog.challenges.forEach { challenge ->
+            val result = challenge.verifyFix(challenge.faultyProgram.rungs, challenge.ioControls)
+            assertFalse(
+                "Faulty starter for ${challenge.id} unexpectedly passed verification",
+                result.passed
+            )
+        }
+    }
+
+    @Test
+    fun `repairing all 8 fault challenges via TroubleshootingViewModel passes verification`() {
+        val vm = TroubleshootingViewModel()
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+
+        // 1. tr_double_coil: combine Auto_Run || Override_Sw on Rung 0 and delete Rung 1
+        vm.loadChallenge("tr_double_coil")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        vm.addParallelBranchToRung(0, "Auto_Run", "Override_Sw", replaceExistingInputs = true)
+        vm.deleteRung(1)
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 2. tr_inverted_nc_stop: flip XIO(Stop_NC) to XIC(Stop_NC)
+        vm.loadChallenge("tr_inverted_nc_stop")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        val invertedStopId = vm.uiState.value.rungs[0].inputs.filterIsInstance<XioNode>().first().id
+        vm.toggleContactPolarity(0, invertedStopId)
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 3. tr_broken_seal_in: retarget Aux_Sensor branch contact to Conveyor_Run
+        vm.loadChallenge("tr_broken_seal_in")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        vm.updateInputTag(0, "tr_bs_2", "Conveyor_Run")
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 4. tr_contradictory_interlock: remove erroneous XIO(Guard_Closed)
+        vm.loadChallenge("tr_contradictory_interlock")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        val conflictXioId = vm.uiState.value.rungs[0].inputs.filterIsInstance<XioNode>().first().id
+        vm.removeInputNode(0, conflictXioId)
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 5. tr_missing_rto_reset: convert Rung 2 OTE(Lamp_Test) to RES(Runtime_Tmr)
+        vm.loadChallenge("tr_missing_rto_reset")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        val placeholderOutId = vm.uiState.value.rungs[2].outputs.first().id
+        vm.changeOutputType(2, placeholderOutId, RepairOutputType.RES)
+        vm.updateOutputTag(2, placeholderOutId, "Runtime_Tmr")
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 6. tr_non_retentive_timer: swap Rung 0 TON to RTO
+        vm.loadChallenge("tr_non_retentive_timer")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        val tonOutId = vm.uiState.value.rungs[0].outputs.first().id
+        vm.changeOutputType(0, tonOutId, RepairOutputType.RTO)
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 7. tr_stuck_step_sequencer: update Rung 1 MOV source literal from 0 to 20
+        vm.loadChallenge("tr_stuck_step_sequencer")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        val movId = vm.uiState.value.rungs[1].outputs.filterIsInstance<MovNode>().first().id
+        vm.updateMovParams(1, movId, null, 20)
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 8. tr_inverted_lim_alarm: change Rung 0 LIM(30..70) to wrap-around LIM(71..29) and test AO_Pot_1 slider
+        vm.loadChallenge("tr_inverted_lim_alarm")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        vm.setAnalogValue("AO_Pot_1", 50)
+        assertTrue(vm.uiState.value.plcSnapshot.boolTags["Pressure_Alarm"] == true)
+        val limId = vm.uiState.value.rungs[0].inputs.filterIsInstance<LimNode>().first().id
+        vm.updateCompareParams(0, limId, 71, 29)
+        vm.stepSingleScan()
+        assertFalse(vm.uiState.value.plcSnapshot.boolTags["Pressure_Alarm"] == true)
+        vm.setAnalogValue("AO_Pot_1", 80)
+        assertTrue(vm.uiState.value.plcSnapshot.boolTags["Pressure_Alarm"] == true)
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        assertEquals(8, vm.uiState.value.solvedChallengeIds.size)
+    }
+}

@@ -27,8 +27,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,9 +38,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -96,21 +101,42 @@ fun KnowledgeBankScreen(
 ) {
     var activeSection by remember { mutableStateOf(KnowledgeBankSection.TEMPLATES) }
     var selectedTemplateCategory by remember { mutableStateOf(KnowledgeTemplateCategory.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
     var inspectedConcept by remember { mutableStateOf<ConceptReference?>(null) }
     var studiedTemplate by remember { mutableStateOf<KnowledgeTemplate?>(null) }
 
-    val templates = remember(selectedTemplateCategory) {
-        if (selectedTemplateCategory == KnowledgeTemplateCategory.ALL) {
+    val normalizedQuery = searchQuery.trim()
+    val templates = remember(selectedTemplateCategory, normalizedQuery) {
+        val byCat = if (selectedTemplateCategory == KnowledgeTemplateCategory.ALL) {
             KnowledgeTemplateCatalog.templates
         } else {
             KnowledgeTemplateCatalog.templates.filter { it.category == selectedTemplateCategory }
         }
+        if (normalizedQuery.isEmpty()) {
+            byCat
+        } else {
+            byCat.filter { tmpl ->
+                tmpl.title.contains(normalizedQuery, ignoreCase = true) ||
+                    tmpl.shortCode.contains(normalizedQuery, ignoreCase = true) ||
+                    tmpl.summary.contains(normalizedQuery, ignoreCase = true) ||
+                    tmpl.tagGuide.any { it.tag.contains(normalizedQuery, ignoreCase = true) }
+            }
+        }
     }
 
-    val concepts = remember(uiState.selectedCategory) {
+    val concepts = remember(uiState.selectedCategory, normalizedQuery) {
         val cat = uiState.selectedCategory
-        if (cat == null) CurriculumCatalog.conceptReferences
+        val byCat = if (cat == null) CurriculumCatalog.conceptReferences
         else CurriculumCatalog.conceptReferences.filter { it.category == cat }
+        if (normalizedQuery.isEmpty()) {
+            byCat
+        } else {
+            byCat.filter { c ->
+                c.mnemonic.contains(normalizedQuery, ignoreCase = true) ||
+                    c.fullName.contains(normalizedQuery, ignoreCase = true) ||
+                    c.summary.contains(normalizedQuery, ignoreCase = true)
+            }
+        }
     }
 
     val masteryById = remember(uiState.armedConcepts) {
@@ -189,7 +215,64 @@ fun KnowledgeBankScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = if (activeSection == KnowledgeBankSection.TEMPLATES) {
+                                "Search templates, tags, or mnemonics (LIM, MUL, OSR)..."
+                            } else {
+                                "Search instructions (XIC, TON, EQU, MOV, DIV)..."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteelMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "Search",
+                            tint = IndustrialCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("bank_search_clear")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Clear search",
+                                    tint = SteelMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = OffWhiteText),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = IndustrialCyan,
+                        unfocusedBorderColor = BorderSlate,
+                        focusedContainerColor = GunmetalSurface,
+                        unfocusedContainerColor = GunmetalSurface
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("bank_search_input")
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Mode Switcher: Ladder Templates Library | Instruction Reference
                 Surface(
@@ -221,7 +304,7 @@ fun KnowledgeBankScreen(
                             Row(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = "Ladder Templates (${KnowledgeTemplateCatalog.templates.size})",
@@ -249,7 +332,7 @@ fun KnowledgeBankScreen(
                             Row(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = "Instructions (${CurriculumCatalog.conceptReferences.size})",
@@ -263,7 +346,7 @@ fun KnowledgeBankScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 if (activeSection == KnowledgeBankSection.TEMPLATES) {
                     Row(
@@ -323,15 +406,50 @@ fun KnowledgeBankScreen(
         }
 
         if (activeSection == KnowledgeBankSection.TEMPLATES) {
-            items(templates, key = { it.id }) { template ->
-                TemplateLibraryCard(
-                    template = template,
-                    onStudy = { studiedTemplate = template },
-                    onLoadInSandbox = { onLoadTemplateIntoSandbox(template) },
-                    modifier = Modifier.widthIn(max = 640.dp)
-                )
+            if (templates.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = GunmetalSurface,
+                        border = BorderStroke(1.dp, BorderSlate),
+                        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No templates match \"$searchQuery\". Try another instruction or tag name.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteelMuted,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            } else {
+                items(templates, key = { it.id }) { template ->
+                    TemplateLibraryCard(
+                        template = template,
+                        onStudy = { studiedTemplate = template },
+                        onLoadInSandbox = { onLoadTemplateIntoSandbox(template) },
+                        modifier = Modifier.widthIn(max = 640.dp)
+                    )
+                }
             }
         } else {
+            if (concepts.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = GunmetalSurface,
+                        border = BorderStroke(1.dp, BorderSlate),
+                        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No instructions match \"$searchQuery\".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteelMuted,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            }
             items(concepts, key = { it.id }) { concept ->
                 val armedItem = masteryById[concept.id]
                 Surface(

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -80,6 +84,7 @@ private enum class BenchSubTab(val label: String, val tag: String) {
     SCAN_TIMER("Scan Timer", "bench_tab_scan")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TestBenchScreen(
     initialTemplateId: String,
@@ -237,6 +242,79 @@ fun TestBenchScreen(
                     onPulseInput = { tag, active -> viewModel.pulseIo(tag, active, isBench = true) },
                     onResetPlc = { viewModel.resetActivePlc(isBench = true) }
                 )
+
+                val analogEntries = state.plcSnapshot.analogTags.toSortedMap()
+                val intEntries = state.plcSnapshot.intTags.toSortedMap()
+                if (analogEntries.isNotEmpty() || intEntries.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = GunmetalSurface,
+                        border = BorderStroke(1.dp, BorderSlate),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            Text(
+                                text = "ANALOG & REGISTER MONITOR",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = PanelAmber
+                            )
+                            analogEntries.forEach { (tag, pct) ->
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = tag,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = OffWhiteText
+                                        )
+                                        Text(
+                                            text = "$pct%",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = IndustrialCyan
+                                        )
+                                    }
+                                    Slider(
+                                        value = pct.toFloat(),
+                                        onValueChange = { viewModel.setBenchAnalogTag(tag, it.toInt()) },
+                                        valueRange = 0f..100f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = IndustrialCyan,
+                                            activeTrackColor = IndustrialCyan,
+                                            inactiveTrackColor = RecessedRail
+                                        ),
+                                        modifier = Modifier.testTag("bench_analog_slider_$tag")
+                                    )
+                                }
+                            }
+                            if (intEntries.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    intEntries.forEach { (tag, value) ->
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = RecessedRail,
+                                            border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.5f))
+                                        ) {
+                                            Text(
+                                                text = "$tag = $value",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = IndustrialCyan,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 // Dedicated Scan Timer & Step Tab
                 Row(

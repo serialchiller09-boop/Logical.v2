@@ -1,12 +1,17 @@
 package com.example.data.curriculum
 
 import com.example.plc.CtuNode
+import com.example.plc.EquNode
 import com.example.plc.GrtNode
 import com.example.plc.IoControlSpec
 import com.example.plc.IoControlType
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LesNode
+import com.example.plc.LimNode
+import com.example.plc.MathNode
+import com.example.plc.MathOp
+import com.example.plc.MovNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
 import com.example.plc.OtuNode
@@ -593,6 +598,72 @@ internal object CurriculumPathwaysPart2 {
             scanBehavior = "Executes continuously on every scan while its rung-in condition is true.",
             commonPitfall = "Leaving a selector switch on RES, which pins ACC at 0 and blocks counting.",
             benchTemplateId = "bench_counter"
+        ),
+        ConceptReference(
+            id = "parallel_outputs",
+            mnemonic = "OUT BR",
+            fullName = "Parallel Output Branches",
+            category = ConceptCategory.BIT_LOGIC,
+            symbolDiagram = "──┬──( OTE )──\n  ├──( TON )──\n  └──[ MOV ]──",
+            summary = "Drives multiple output coils, timers, moves, or math blocks in parallel from a single evaluated rung condition.",
+            scanBehavior = "Evaluates left-hand input logic once, then executes every stacked output branch top-to-bottom on the same scan.",
+            commonPitfall = "Creating duplicate rungs with identical input conditions when parallel output branches belong on one rung.",
+            benchTemplateId = "bench_parallel_outputs"
+        ),
+        ConceptReference(
+            id = "grt_les",
+            mnemonic = "GRT / LES",
+            fullName = "Greater Than & Less Than",
+            category = ConceptCategory.DATA_MATH,
+            symbolDiagram = "──[GRT Tag > Threshold]── / ──[LES Tag < Threshold]──",
+            summary = "Compares live integer, timer/counter .ACC, or analog tags against a setpoint threshold.",
+            scanBehavior = "Passes rung continuity when the relational check holds true; acts as an input condition on the left of the rung.",
+            commonPitfall = "Leaving overlapping thresholds without deadband or forgetting separate coils for high vs safe bands.",
+            benchTemplateId = "bench_analog_alarm"
+        ),
+        ConceptReference(
+            id = "equ",
+            mnemonic = "EQU",
+            fullName = "Equal To Comparison",
+            category = ConceptCategory.DATA_MATH,
+            symbolDiagram = "──[EQU Source A == Source B]──",
+            summary = "Conducts power only when the tested integer or .ACC tag exactly matches the target value—ideal for state sequencers.",
+            scanBehavior = "Reads the live integer/ACC value during rung evaluation; paired with MOV to advance machine steps cleanly.",
+            commonPitfall = "Using EQU on fast-changing analog percentages instead of LIM windows.",
+            benchTemplateId = "bench_step_sequencer"
+        ),
+        ConceptReference(
+            id = "lim",
+            mnemonic = "LIM",
+            fullName = "Limit Test Window",
+            category = ConceptCategory.DATA_MATH,
+            symbolDiagram = "──[LIM Low <= Test <= High]──",
+            summary = "Checks whether an analog or integer value falls inside (Low <= High) or outside (Low > High) a bounded range.",
+            scanBehavior = "Inclusive boundary test: true when Test is between Low and High inclusive when Low <= High.",
+            commonPitfall = "Swapping Low and High values unintentionally—when Low > High, Studio 5000 inverts LIM to pass OUTSIDE the band!",
+            benchTemplateId = "bench_lim_deadband"
+        ),
+        ConceptReference(
+            id = "mov",
+            mnemonic = "MOV",
+            fullName = "Move Integer Value",
+            category = ConceptCategory.DATA_MATH,
+            symbolDiagram = "──[MOV Source -> Dest]──",
+            summary = "Copies a constant or tag integer value into a destination register whenever rung-in continuity is true.",
+            scanBehavior = "Non-destructive copy on true scans; retains Dest value when the rung goes false.",
+            commonPitfall = "Triggering state-advance MOV rungs without OSR or an input step condition, causing rapid step skipping.",
+            benchTemplateId = "bench_step_sequencer"
+        ),
+        ConceptReference(
+            id = "math_ops",
+            mnemonic = "ADD / MUL / DIV",
+            fullName = "Math Scaling Instructions",
+            category = ConceptCategory.DATA_MATH,
+            symbolDiagram = "──[ADD/SUB/MUL/DIV (A op B) -> Dest]──",
+            summary = "Performs integer arithmetic on analog inputs, setpoints, and counters to compute physical engineering units (RPM, PSI, °C).",
+            scanBehavior = "Executes every scan while rung-in is true. DIV safely skips division if Source B evaluates to 0.",
+            commonPitfall = "Dividing by an uninitialized register or literal 0, or forgetting that integer DIV truncates remainders.",
+            benchTemplateId = "bench_math_scaling"
         )
     )
 
@@ -800,6 +871,136 @@ internal object CurriculumPathwaysPart2 {
                 )
             ),
             ioControls = emptyList()
+        ),
+        BenchTemplate(
+            id = "bench_lim_deadband",
+            title = "LIM Safe Operating Window",
+            subtitle = "Keep AO_Pot_1 inside 30%..70% optimal pressure band",
+            program = LadderProgram(
+                title = "LIM Deadband Window",
+                initialAnalogTags = mapOf("AO_Pot_1" to 50),
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "In-spec window: 30% <= AO_Pot_1 <= 70%",
+                        inputs = listOf(LimNode("blim_1", "AO_Pot_1", 30, 70)),
+                        outputs = listOf(OteNode("blim_o1", "In_Band_OK"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Out-of-band trip: inverted LIM (71..29)",
+                        inputs = listOf(LimNode("blim_2", "AO_Pot_1", 71, 29)),
+                        outputs = listOf(OteNode("blim_o2", "Out_Of_Band_Fault"))
+                    )
+                )
+            ),
+            ioControls = emptyList()
+        ),
+        BenchTemplate(
+            id = "bench_step_sequencer",
+            title = "EQU / MOV Step Sequencer",
+            subtitle = "Advance Step_No 0 -> 1 -> 2 and decode active phase",
+            program = LadderProgram(
+                title = "EQU / MOV Step Sequencer",
+                initialIntTags = mapOf("Step_No" to 0),
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Advance Step_No to 1 when Step_No == 0 and Advance_PB pressed",
+                        inputs = listOf(
+                            EquNode("bseq_e0", "Step_No", 0),
+                            XicNode("bseq_x0", "Advance_PB")
+                        ),
+                        outputs = listOf(MovNode("bseq_m1", sourceTag = null, sourceLiteral = 1, destTag = "Step_No"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Show Step 1 Ready lamp when Step_No == 1",
+                        inputs = listOf(EquNode("bseq_e1", "Step_No", 1)),
+                        outputs = listOf(OteNode("bseq_o1", "Step1_Running"))
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Reset Step_No back to 0 when Reset_PB pressed",
+                        inputs = listOf(XicNode("bseq_xr", "Reset_PB")),
+                        outputs = listOf(MovNode("bseq_mr", sourceTag = null, sourceLiteral = 0, destTag = "Step_No"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Advance_PB", "Advance_PB", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Reset_PB", "Reset_PB", IoControlType.MOMENTARY_NO, false)
+            )
+        ),
+        BenchTemplate(
+            id = "bench_math_scaling",
+            title = "Analog RPM Math Scaler",
+            subtitle = "Compute Scaled_RPM = AO_Pot_1 * 18 and check overspeed",
+            program = LadderProgram(
+                title = "Analog RPM Math Scaler",
+                initialAnalogTags = mapOf("AO_Pot_1" to 50),
+                initialIntTags = mapOf("Scaled_RPM" to 0),
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Scale AO_Pot_1 (0-100%) x 18 -> Scaled_RPM (0-1800 RPM)",
+                        inputs = listOf(XicNode("bmath_en", "Drive_Enable")),
+                        outputs = listOf(
+                            MathNode(
+                                id = "bmath_mul",
+                                op = MathOp.MUL,
+                                sourceATag = "AO_Pot_1",
+                                sourceALiteral = 0,
+                                sourceBTag = null,
+                                sourceBLiteral = 18,
+                                destTag = "Scaled_RPM"
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Overspeed warning when Scaled_RPM > 1400",
+                        inputs = listOf(GrtNode("bmath_grt", "Scaled_RPM", 1400)),
+                        outputs = listOf(OteNode("bmath_alm", "Overspeed_Alarm"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Drive_Enable", "Drive_Enable", IoControlType.SELECTOR_SWITCH, true)
+            )
+        ),
+        BenchTemplate(
+            id = "bench_parallel_outputs",
+            title = "Parallel Output Branches",
+            subtitle = "One input condition drives Motor_Run, Beacon, and TON simultaneously",
+            program = LadderProgram(
+                title = "Parallel Output Branches",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Start_Switch drives 3 parallel output branches at once",
+                        inputs = listOf(
+                            XicNode("bpo_in1", "Start_Switch"),
+                            XicNode("bpo_in2", "Guard_NC")
+                        ),
+                        outputs = listOf(
+                            OteNode("bpo_o1", "Motor_Run"),
+                            OteNode("bpo_o2", "Run_Beacon"),
+                            TonNode("bpo_t1", "Run_Tmr", 2000L)
+                        )
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Ready lamp energizes after 2s timer completes",
+                        inputs = listOf(XicNode("bpo_in3", "Run_Tmr.DN")),
+                        outputs = listOf(OteNode("bpo_o3", "Up_To_Speed"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Start_Switch", "Start_Switch", IoControlType.SELECTOR_SWITCH, false),
+                IoControlSpec("Guard_NC", "Guard_NC", IoControlType.MOMENTARY_NC, true)
+            )
         )
     )
 }

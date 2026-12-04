@@ -2,12 +2,17 @@ package com.example.data.curriculum
 
 import com.example.plc.CtdNode
 import com.example.plc.CtuNode
+import com.example.plc.EquNode
 import com.example.plc.GrtNode
 import com.example.plc.IoControlSpec
 import com.example.plc.IoControlType
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LesNode
+import com.example.plc.LimNode
+import com.example.plc.MathNode
+import com.example.plc.MathOp
+import com.example.plc.MovNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
@@ -19,7 +24,6 @@ import com.example.plc.TofNode
 import com.example.plc.TonNode
 import com.example.plc.XicNode
 import com.example.plc.XioNode
-import com.example.ui.viewmodel.SandboxTagDef
 import com.example.ui.viewmodel.SandboxTagKind
 
 enum class KnowledgeTemplateCategory(val label: String) {
@@ -27,6 +31,7 @@ enum class KnowledgeTemplateCategory(val label: String) {
     MOTOR_CONTROL("Motor Control"),
     TIMERS("Timers"),
     COUNTERS("Counters"),
+    DATA_MATH("Data & Math"),
     SAFETY_ANALOG("Safety & Analog")
 }
 
@@ -528,6 +533,233 @@ object KnowledgeTemplateCatalog {
                 "Press Acknowledge_PB while Aux_Switch is STILL ON: OTU clears LED_G1 and it stays off because OSR won't re-trigger until Aux_Switch cycles OFF then ON again!"
             ),
             commonMistake = "Reusing the same OSR Storage Bit across two different rungs—each OSR needs its own unique Storage Bit."
+        ),
+        KnowledgeTemplate(
+            id = "kb_lim_deadband",
+            title = "LIM Operating Window",
+            shortCode = "LIM",
+            category = KnowledgeTemplateCategory.SAFETY_ANALOG,
+            difficulty = "Intermediate",
+            summary = "Uses LIM (30..70) to confirm AO_Pot_1 is inside the healthy operating window while an inverted LIM (71..29) flags out-of-range faults.",
+            benchTemplateId = "bench_lim_deadband",
+            program = LadderProgram(
+                title = "LIM Operating Window",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "In-band OK: 30% <= AO_Pot_1 <= 70% lights LED_G1",
+                        inputs = listOf(LimNode("kb_lim_1", "AO_Pot_1", 30, 70)),
+                        outputs = listOf(OteNode("kb_lim_o1", "LED_G1"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Out-of-range fault: inverted LIM (Low 71 > High 29) lights LED_A1",
+                        inputs = listOf(LimNode("kb_lim_2", "AO_Pot_1", 71, 29)),
+                        outputs = listOf(OteNode("kb_lim_o2", "LED_A1"))
+                    )
+                )
+            ),
+            ioControls = emptyList(),
+            analogValues = mapOf("AO_Pot_1" to 50, "AO_Pot_2" to 0),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("AO_Pot_1", "Process pressure/temperature analog input (0–100%)", SandboxTagKind.ANALOG_POT),
+                KnowledgeTemplateTagInfo("LED_G1", "Green in-band optimal indicator", SandboxTagKind.LED_GREEN),
+                KnowledgeTemplateTagInfo("LED_A1", "Amber out-of-spec fault alarm", SandboxTagKind.LED_AMBER)
+            ),
+            studyWalkthrough = listOf(
+                "When Low (30) <= High (70), LIM passes continuity whenever AO_Pot_1 is inside [30, 70] inclusive.",
+                "When Low (71) > High (29), Studio 5000 inverts LIM behavior: it conducts ONLY outside the band (< 30 or > 70)!",
+                "Sweep AO_Pot_1 on the Watch & I/O tab to watch LED_G1 and LED_A1 hand off cleanly at 30% and 70%."
+            ),
+            commonMistake = "Accidentally setting Low > High on a standard window check, which inverts the alarm logic completely."
+        ),
+        KnowledgeTemplate(
+            id = "kb_step_sequencer",
+            title = "EQU / MOV Step Sequencer",
+            shortCode = "EQU/MOV",
+            category = KnowledgeTemplateCategory.DATA_MATH,
+            difficulty = "Intermediate",
+            summary = "Deterministic 3-step integer state machine using EQU to decode Step_No and MOV (with OSR edge protection) to advance cleanly.",
+            benchTemplateId = "bench_step_sequencer",
+            program = LadderProgram(
+                title = "EQU / MOV Step Sequencer",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Step 0 -> Step 1 on rising edge of Start_PB",
+                        inputs = listOf(
+                            EquNode("kb_sq_e0", "Step_No", 0),
+                            XicNode("kb_sq_s0", "Start_PB"),
+                            OsrNode("kb_sq_osr0", "Step0_SB", "Step0_Pulse")
+                        ),
+                        outputs = listOf(MovNode("kb_sq_m1", sourceTag = null, sourceLiteral = 1, destTag = "Step_No"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Step 1 -> Step 2 on rising edge of Aux_Switch",
+                        inputs = listOf(
+                            EquNode("kb_sq_e1", "Step_No", 1),
+                            XicNode("kb_sq_s1", "Aux_Switch"),
+                            OsrNode("kb_sq_osr1", "Step1_SB", "Step1_Pulse")
+                        ),
+                        outputs = listOf(MovNode("kb_sq_m2", sourceTag = null, sourceLiteral = 2, destTag = "Step_No"))
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Step 1 lights LED_G1",
+                        inputs = listOf(EquNode("kb_sq_d1", "Step_No", 1)),
+                        outputs = listOf(OteNode("kb_sq_o1", "LED_G1"))
+                    ),
+                    LadderRung(
+                        index = 3,
+                        comment = "Step 2 lights LED_G2",
+                        inputs = listOf(EquNode("kb_sq_d2", "Step_No", 2)),
+                        outputs = listOf(OteNode("kb_sq_o2", "LED_G2"))
+                    ),
+                    LadderRung(
+                        index = 4,
+                        comment = "Release Stop_NC (0) to reset Step_No back to 0",
+                        inputs = listOf(XioNode("kb_sq_rst", "Stop_NC")),
+                        outputs = listOf(MovNode("kb_sq_mr", sourceTag = null, sourceLiteral = 0, destTag = "Step_No"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Start_PB", "Start_PB", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Stop_NC", "Stop_NC", IoControlType.MOMENTARY_NC, true),
+                IoControlSpec("Aux_Switch", "Aux_Switch", IoControlType.SELECTOR_SWITCH, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Step_No", "Integer state register (0 = Idle, 1 = Fill, 2 = Run)", SandboxTagKind.INT_REG),
+                KnowledgeTemplateTagInfo("Start_PB", "Advances Step 0 -> Step 1", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Aux_Switch", "Advances Step 1 -> Step 2", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("Stop_NC", "Press to open NC contact and reset Step_No -> 0", SandboxTagKind.INPUT_NC)
+            ),
+            studyWalkthrough = listOf(
+                "At idle Step_No = 0. Pressing Start_PB pulses OSR for one scan and executes MOV(1 -> Step_No).",
+                "Notice OSR prevents a single held button or same-scan cascade from jumping straight through multiple steps!",
+                "Flipping Aux_Switch advances Step_No to 2, lighting LED_G2 while turning LED_G1 cleanly off.",
+                "Opening Stop_NC runs XIO(Stop_NC) to execute MOV(0 -> Step_No) and home the sequencer."
+            ),
+            commonMistake = "Omitting OSR on sequential state transitions that share a button—causing Step_No to skip from 0 to 2 in a single scan."
+        ),
+        KnowledgeTemplate(
+            id = "kb_math_scaling",
+            title = "Math Analog Scaler (MUL/ADD)",
+            shortCode = "MUL/ADD",
+            category = KnowledgeTemplateCategory.DATA_MATH,
+            difficulty = "Advanced",
+            summary = "Scales raw analog potentiometer percentage (0–100%) into engineering RPM using MUL and ADD, then checks overspeed with GRT.",
+            benchTemplateId = "bench_math_scaling",
+            program = LadderProgram(
+                title = "Analog Math Scaler (MUL + ADD)",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Scale AO_Pot_1 (0-100%) x 15 -> Base_RPM (0-1500)",
+                        inputs = listOf(XicNode("kb_ms_1", "Aux_Switch")),
+                        outputs = listOf(
+                            MathNode(
+                                id = "kb_ms_mul",
+                                op = MathOp.MUL,
+                                sourceATag = "AO_Pot_1",
+                                sourceALiteral = 0,
+                                sourceBTag = null,
+                                sourceBLiteral = 15,
+                                destTag = "Base_RPM"
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Add 300 RPM idle offset -> Target_RPM",
+                        inputs = listOf(XicNode("kb_ms_2", "Aux_Switch")),
+                        outputs = listOf(
+                            MathNode(
+                                id = "kb_ms_add",
+                                op = MathOp.ADD,
+                                sourceATag = "Base_RPM",
+                                sourceALiteral = 0,
+                                sourceBTag = null,
+                                sourceBLiteral = 300,
+                                destTag = "Target_RPM"
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "Overspeed warning LED_A1 when Target_RPM > 1500",
+                        inputs = listOf(GrtNode("kb_ms_grt", "Target_RPM", 1500)),
+                        outputs = listOf(OteNode("kb_ms_o1", "LED_A1"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Aux_Switch", "Aux_Switch", IoControlType.SELECTOR_SWITCH, true)
+            ),
+            analogValues = mapOf("AO_Pot_1" to 45, "AO_Pot_2" to 0),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("AO_Pot_1", "Speed command pot (0–100%)", SandboxTagKind.ANALOG_POT),
+                KnowledgeTemplateTagInfo("Base_RPM", "Intermediate scaled integer register", SandboxTagKind.INT_REG),
+                KnowledgeTemplateTagInfo("Target_RPM", "Final motor RPM = (AO_Pot_1 * 15) + 300", SandboxTagKind.INT_REG),
+                KnowledgeTemplateTagInfo("LED_A1", "Amber overspeed alarm (> 1500 RPM)", SandboxTagKind.LED_AMBER)
+            ),
+            studyWalkthrough = listOf(
+                "Rung 0 multiplies AO_Pot_1 by 15 every scan while Aux_Switch is ON and stores the product in Base_RPM.",
+                "Rung 1 reads Base_RPM from the previous rung (top-to-bottom scan!) and adds 300 RPM idle offset into Target_RPM.",
+                "Rung 2 compares Target_RPM > 1500 (reached above 80% pot) to trip Amber LED_A1."
+            ),
+            commonMistake = "Ordering the ADD rung before the MUL rung—reading stale Base_RPM from the previous scan instead of the current scan."
+        ),
+        KnowledgeTemplate(
+            id = "kb_parallel_outputs",
+            title = "Parallel Output Branches",
+            shortCode = "OUT-BR",
+            category = KnowledgeTemplateCategory.MOTOR_CONTROL,
+            difficulty = "Core",
+            summary = "Traditional downward-branching Studio 5000 rung driving a motor coil, warning light, and on-delay timer from one rung condition.",
+            benchTemplateId = "bench_parallel_outputs",
+            program = LadderProgram(
+                title = "Parallel Output Branches",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Single rung powers LED_G1, LED_A1, and Run_Tmr in parallel",
+                        inputs = listOf(
+                            XicNode("kb_po_1", "Aux_Switch"),
+                            XicNode("kb_po_2", "Stop_NC")
+                        ),
+                        outputs = listOf(
+                            OteNode("kb_po_o1", "LED_G1"),
+                            OteNode("kb_po_o2", "LED_A1"),
+                            TonNode("kb_po_t1", "Run_Tmr", 2000L)
+                        )
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "LED_G2 indicates full speed once Run_Tmr.DN is 1",
+                        inputs = listOf(XicNode("kb_po_3", "Run_Tmr.DN")),
+                        outputs = listOf(OteNode("kb_po_o3", "LED_G2"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Aux_Switch", "Aux_Switch", IoControlType.SELECTOR_SWITCH, false),
+                IoControlSpec("Stop_NC", "Stop_NC", IoControlType.MOMENTARY_NC, true)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Aux_Switch", "Machine run selector switch", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("Stop_NC", "Safety guard NC stop switch", SandboxTagKind.INPUT_NC),
+                KnowledgeTemplateTagInfo("LED_G1", "Motor contactor coil", SandboxTagKind.LED_GREEN),
+                KnowledgeTemplateTagInfo("LED_A1", "Cabinet run beacon", SandboxTagKind.LED_AMBER),
+                KnowledgeTemplateTagInfo("LED_G2", "Up-to-speed lamp after 2s timer", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "All three outputs on Rung 0 share identical left-side continuity (Aux_Switch AND Stop_NC).",
+                "The ladder canvas draws downward parallel branches on the right rail just like RSLogix / Studio 5000.",
+                "Flip Aux_Switch ON: LED_G1 and LED_A1 energize immediately while Run_Tmr counts 2.0s to light LED_G2."
+            ),
+            commonMistake = "Duplicating identical input rungs three separate times, wasting scan time and making future edits error-prone."
         )
     )
 

@@ -1082,6 +1082,96 @@ class SandboxViewModel(
         scheduleDraftSave()
     }
 
+    fun moveRung(fromIndex: Int, toIndex: Int) {
+        val current = _uiState.value
+        if (fromIndex == toIndex) return
+        if (fromIndex !in current.rungs.indices || toIndex !in current.rungs.indices) return
+        hasUserEditedSinceInit = true
+        val reordered = current.rungs.toMutableList()
+        val moved = reordered.removeAt(fromIndex)
+        reordered.add(toIndex, moved)
+        val reindexed = reordered.mapIndexed { idx, rung -> rung.copy(index = idx) }
+        _uiState.update {
+            it.copy(
+                rungs = reindexed,
+                selectedRungIndex = toIndex,
+                hasUnsavedChanges = true,
+                statusMessage = "Moved rung to R${toIndex.toString().padStart(4, '0')}"
+            )
+        }
+        rebuildEngine(preserveInputs = true)
+        scheduleDraftSave()
+    }
+
+    fun duplicateRung(index: Int) {
+        val current = _uiState.value
+        val source = current.rungs.getOrNull(index) ?: return
+        hasUserEditedSinceInit = true
+        val cloned = LadderRung(
+            index = index + 1,
+            comment = if (source.comment.isBlank()) "Copy of R$index" else "${source.comment} (Copy)",
+            inputs = source.inputs.map(::cloneInputNode),
+            outputs = source.outputs.map(::cloneOutputNode)
+        )
+        val inserted = current.rungs.toMutableList().apply { add(index + 1, cloned) }
+            .mapIndexed { idx, rung -> rung.copy(index = idx) }
+        _uiState.update {
+            it.copy(
+                rungs = inserted,
+                selectedRungIndex = index + 1,
+                hasUnsavedChanges = true,
+                statusMessage = "Duplicated R${index.toString().padStart(4, '0')}"
+            )
+        }
+        rebuildEngine(preserveInputs = true)
+        scheduleDraftSave()
+    }
+
+    fun updateRungComment(index: Int, comment: String) {
+        val current = _uiState.value
+        if (index !in current.rungs.indices) return
+        hasUserEditedSinceInit = true
+        val clean = comment.trim()
+        updateRung(index) { it.copy(comment = clean) }
+        _uiState.update {
+            it.copy(
+                hasUnsavedChanges = true,
+                statusMessage = "Updated R${index.toString().padStart(4, '0')} comment"
+            )
+        }
+        rebuildEngine(preserveInputs = true)
+        scheduleDraftSave()
+    }
+
+    private fun cloneInputNode(node: LadderNode): LadderNode = when (node) {
+        is XicNode -> node.copy(id = nextId("xic"))
+        is XioNode -> node.copy(id = nextId("xio"))
+        is OsrNode -> node.copy(id = nextId("osr"))
+        is GrtNode -> node.copy(id = nextId("grt"))
+        is LesNode -> node.copy(id = nextId("les"))
+        is EquNode -> node.copy(id = nextId("equ"))
+        is LimNode -> node.copy(id = nextId("lim"))
+        is ParallelBranchNode -> node.copy(
+            id = nextId("br"),
+            branches = node.branches.map { branch -> branch.map(::cloneInputNode) }
+        )
+        is OutputInstruction -> cloneOutputNode(node)
+    }
+
+    private fun cloneOutputNode(out: OutputInstruction): OutputInstruction = when (out) {
+        is OteNode -> out.copy(id = nextId("ote"))
+        is OtlNode -> out.copy(id = nextId("otl"))
+        is OtuNode -> out.copy(id = nextId("otu"))
+        is TonNode -> out.copy(id = nextId("ton"))
+        is TofNode -> out.copy(id = nextId("tof"))
+        is RtoNode -> out.copy(id = nextId("rto"))
+        is CtuNode -> out.copy(id = nextId("ctu"))
+        is CtdNode -> out.copy(id = nextId("ctd"))
+        is ResNode -> out.copy(id = nextId("res"))
+        is MovNode -> out.copy(id = nextId("mov"))
+        is MathNode -> out.copy(id = nextId("math"))
+    }
+
     fun insertPattern(pattern: LadderPattern, replaceWorkspace: Boolean = false) {
         hasUserEditedSinceInit = true
         val current = _uiState.value

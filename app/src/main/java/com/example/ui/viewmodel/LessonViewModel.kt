@@ -153,6 +153,19 @@ class LessonViewModel(
         }
     }
 
+    fun setBenchAnalogTag(tag: String, percent: Int) {
+        val engine = activeEngine ?: return
+        val clamped = percent.coerceIn(0, 100)
+        engine.setAnalogTag(tag, clamped)
+        if (!_benchState.value.isScanning) {
+            val snap = engine.stepScan(0L)
+            _benchState.update { it.copy(plcSnapshot = snap) }
+        } else {
+            val snap = engine.stepScan(0L)
+            _benchState.update { it.copy(plcSnapshot = snap) }
+        }
+    }
+
     fun selectQuizOption(index: Int) {
         _lessonState.update { state ->
             if (state.isQuizSubmitted) state else state.copy(selectedQuizOption = index)

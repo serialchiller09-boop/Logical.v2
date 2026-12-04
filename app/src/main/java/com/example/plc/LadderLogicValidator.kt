@@ -12,7 +12,8 @@ enum class ValidationCode {
     EMPTY_INPUT_RUNG,
     CONTRADICTORY_SERIES_CONTACTS,
     ORPHAN_RESET,
-    DUPLICATE_OSR_STORAGE
+    DUPLICATE_OSR_STORAGE,
+    DIVIDE_BY_ZERO_RISK
 }
 
 data class LadderValidationIssue(
@@ -169,6 +170,21 @@ object LadderLogicValidator {
                         message = "RES(${res.tag}) on Rung ${rung.index.toString().padStart(4, '0')} does not match any TON, TOF, or CTU instruction in the program.",
                         rungIndices = listOf(rung.index),
                         tag = res.tag
+                    )
+                }
+            }
+
+            // Static divide-by-zero check on Math DIV with literal divisor 0
+            rung.outputs.filterIsInstance<MathNode>().forEach { math ->
+                if (math.op == MathOp.DIV && math.sourceBTag == null && math.sourceBLiteral == 0) {
+                    issues += LadderValidationIssue(
+                        id = "div_zero_${rung.index}_${math.id}",
+                        severity = ValidationSeverity.ERROR,
+                        code = ValidationCode.DIVIDE_BY_ZERO_RISK,
+                        title = "Divide by Zero (${math.destTag})",
+                        message = "DIV on Rung ${rung.index.toString().padStart(4, '0')} has a constant divisor of 0. Set Source B to a non-zero scale factor or guarded tag.",
+                        rungIndices = listOf(rung.index),
+                        tag = math.destTag
                     )
                 }
             }

@@ -72,6 +72,7 @@ enum class ConceptCategory(val label: String) {
     BIT_LOGIC("Bit Instructions"),
     TIMERS("Timers"),
     COUNTERS("Counters"),
+    DATA_MATH("Compare & Math"),
     ARCHITECTURE("Scan & Safety")
 }
 

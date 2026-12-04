@@ -1,9 +1,12 @@
 package com.example
 
+import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.KnowledgeTemplateCatalog
 import com.example.plc.CtdNode
 import com.example.plc.LadderLogicValidator
 import com.example.plc.LadderRung
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
@@ -122,7 +125,36 @@ class LadderLogicValidatorTest {
     }
 
     @Test
-    fun `all Knowledge Bank templates validate with zero issues and include core circuits`() {
+    fun `detects static divide-by-zero on math DIV instruction`() {
+        val rungs = listOf(
+            LadderRung(
+                index = 0,
+                comment = "Unsafe DIV by literal 0",
+                inputs = listOf(XicNode("x1", "Enable")),
+                outputs = listOf(
+                    MathNode(
+                        id = "m1",
+                        op = MathOp.DIV,
+                        sourceATag = "Raw_Val",
+                        sourceALiteral = 0,
+                        sourceBTag = null,
+                        sourceBLiteral = 0,
+                        destTag = "Scaled_Val"
+                    )
+                )
+            )
+        )
+
+        val issues = LadderLogicValidator.validate(rungs)
+        val divIssue = issues.firstOrNull { it.code == ValidationCode.DIVIDE_BY_ZERO_RISK }
+        assertTrue(divIssue != null)
+        assertEquals(ValidationSeverity.ERROR, divIssue?.severity)
+        assertEquals("Scaled_Val", divIssue?.tag)
+        assertEquals(listOf(0), divIssue?.rungIndices)
+    }
+
+    @Test
+    fun `all Knowledge Bank templates validate with zero issues and include core and advanced circuits`() {
         val titles = KnowledgeTemplateCatalog.templates.map { it.title }
         assertTrue("Start-Stop-Seal" in titles)
         assertTrue("Timer-On-Delay" in titles)
@@ -130,12 +162,25 @@ class LadderLogicValidatorTest {
         assertTrue("Retentive Runtime Timer (RTO)" in titles)
         assertTrue("Up/Down Part Counter (CTU/CTD)" in titles)
         assertTrue("One-Shot Edge Trigger (OSR)" in titles)
+        assertTrue("LIM Operating Window" in titles)
+        assertTrue("EQU / MOV Step Sequencer" in titles)
+        assertTrue("Math Analog Scaler (MUL/ADD)" in titles)
+        assertTrue("Parallel Output Branches" in titles)
 
         KnowledgeTemplateCatalog.templates.forEach { template ->
             val issues = LadderLogicValidator.validate(template.program.rungs)
             assertTrue(
                 "Expected zero validation issues for ${template.title} but found: $issues",
                 issues.isEmpty()
+            )
+        }
+
+        // Verify all ConceptReferences point to valid Test Bench templates
+        val benchIds = CurriculumCatalog.benchTemplates.map { it.id }.toSet()
+        CurriculumCatalog.conceptReferences.forEach { concept ->
+            assertTrue(
+                "Concept ${concept.id} references missing benchTemplateId ${concept.benchTemplateId}",
+                concept.benchTemplateId in benchIds
             )
         }
     }

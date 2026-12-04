@@ -587,6 +587,37 @@ class SandboxViewModelTest {
         assertEquals("AO_Pot_1", importedMov.sourceTag)
         assertEquals("Target_Reg", importedMov.destTag)
     }
+
+    @Test
+    fun `moveRung, duplicateRung with fresh IDs, and updateRungComment maintain consistent state`() {
+        val vm = SandboxViewModel()
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+
+        val initialFirstOut = (vm.uiState.value.rungs[0].outputs.first() as OteNode).tag
+        assertEquals("LED_G1", initialFirstOut)
+
+        // Move rung 0 down to index 1
+        vm.moveRung(0, 1)
+        assertEquals(1, vm.uiState.value.selectedRungIndex)
+        assertEquals(0, vm.uiState.value.rungs[0].index)
+        assertEquals(1, vm.uiState.value.rungs[1].index)
+        assertEquals("LED_A1", (vm.uiState.value.rungs[0].outputs.first() as OteNode).tag)
+        assertEquals("LED_G1", (vm.uiState.value.rungs[1].outputs.first() as OteNode).tag)
+
+        // Update rung 0 comment
+        vm.updateRungComment(0, "High pot warning")
+        assertEquals("High pot warning", vm.uiState.value.rungs[0].comment)
+
+        // Duplicate rung 0 and verify IDs are distinct
+        val origInputId = vm.uiState.value.rungs[0].inputs.first().id
+        val origOutputId = vm.uiState.value.rungs[0].outputs.first().id
+        vm.duplicateRung(0)
+        assertEquals(3, vm.uiState.value.rungs.size)
+        assertEquals(1, vm.uiState.value.selectedRungIndex)
+        assertEquals("High pot warning (Copy)", vm.uiState.value.rungs[1].comment)
+        assertTrue(vm.uiState.value.rungs[1].inputs.first().id != origInputId)
+        assertTrue(vm.uiState.value.rungs[1].outputs.first().id != origOutputId)
+    }
 }
 
 private class FakeSandboxProgramRepository : SandboxProgramRepository {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -32,11 +33,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Flag
@@ -185,6 +190,8 @@ fun SandboxScreen(
     var editingNodeTarget by remember { mutableStateOf<Pair<Int, LadderNode>?>(null) }
     var selectedPatternCategory by remember { mutableStateOf(PatternCategory.ALL) }
     var showPatternsPanel by remember { mutableStateOf(false) }
+    var isMachineCompact by remember { mutableStateOf(false) }
+    var editingCommentRungIdx by remember { mutableStateOf<Int?>(null) }
     var activeSubTab by remember { mutableStateOf(SandboxSubTab.BUILD) }
     var selectedMachineScenario by remember { mutableStateOf(MachineScenario.AUTO) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
@@ -253,7 +260,7 @@ fun SandboxScreen(
         onDispose { viewModel.stopScanLoop() }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
@@ -261,6 +268,8 @@ fun SandboxScreen(
                 rootOrigin = coords.positionInRoot()
             }
     ) {
+        val isWideWorkbench = maxWidth >= 760.dp
+        val maxContentWidth = if (isWideWorkbench) 1180.dp else 640.dp
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
@@ -269,8 +278,8 @@ fun SandboxScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.widthIn(max = maxContentWidth).fillMaxWidth()
             ) {
             // Compact Header
             Column(
@@ -612,118 +621,159 @@ fun SandboxScreen(
                     }
 
                     // Live Plant Floor Machine Visualizer
-                    MachineVisualizerCard(
-                        snapshot = state.plcSnapshot,
-                        programTags = state.tags.map { it.name },
-                        hasValidationErrors = state.validationIssues.any {
-                            it.severity == ValidationSeverity.ERROR
-                        },
-                        selectedScenario = selectedMachineScenario,
-                        onSelectScenario = { selectedMachineScenario = it },
-                        onLoadScenarioDemo = { scenario ->
-                            selectedMachineScenario = scenario
-                            viewModel.loadScenarioDemo(scenario)
-                        }
-                    )
-
-                    // Active I/O Force Banner
-                    if (state.forcedTags.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = PanelAmberDim,
-                            border = BorderStroke(1.dp, PanelAmber),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("sandbox_active_forces_banner")
-                        ) {
-                            Row(
+                    val activeForcesBanner: @Composable () -> Unit = {
+                        if (state.forcedTags.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = PanelAmberDim,
+                                border = BorderStroke(1.dp, PanelAmber),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .testTag("sandbox_active_forces_banner")
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.WarningAmber,
-                                        contentDescription = null,
-                                        tint = PanelAmber,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "FORCES (${state.forcedTags.size}) ACTIVE",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PanelAmber,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                TextButton(
-                                    onClick = viewModel::clearAllForces,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                    modifier = Modifier.testTag("sandbox_banner_clear_forces")
-                                ) {
-                                    Text("Clear", color = OffWhiteText, style = MaterialTheme.typography.labelSmall)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.WarningAmber,
+                                            contentDescription = null,
+                                            tint = PanelAmber,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "FORCES (${state.forcedTags.size}) ACTIVE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PanelAmber,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = viewModel::clearAllForces,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.testTag("sandbox_banner_clear_forces")
+                                    ) {
+                                        Text("Clear", color = OffWhiteText, style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // Live Ladder Logic Canvas (also acts as Drag-and-Drop target & Tap-to-Edit)
-                    LadderCanvasCard(
-                        program = state.program,
-                        snapshot = state.plcSnapshot,
-                        selectedRungIndex = state.selectedRungIndex,
-                        onSelectRung = viewModel::selectRung,
-                        onNodeClick = { rungIdx, node ->
-                            viewModel.selectRung(rungIdx)
-                            editingNodeTarget = rungIdx to node
-                        },
-                        isDropTargetActive = isOverDropZone,
-                        validationIssues = state.validationIssues,
-                        modifier = Modifier.onGloballyPositioned { coords ->
-                            dropZoneBounds = coords.boundsInRoot()
-                        }
-                    )
+                    val machineCard: @Composable () -> Unit = {
+                        MachineVisualizerCard(
+                            snapshot = state.plcSnapshot,
+                            programTags = state.tags.map { it.name },
+                            hasValidationErrors = state.validationIssues.any {
+                                it.severity == ValidationSeverity.ERROR
+                            },
+                            selectedScenario = selectedMachineScenario,
+                            onSelectScenario = { selectedMachineScenario = it },
+                            onLoadScenarioDemo = { scenario ->
+                                selectedMachineScenario = scenario
+                                viewModel.loadScenarioDemo(scenario)
+                            },
+                            compactMode = isMachineCompact,
+                            onToggleCompact = { isMachineCompact = !isMachineCompact }
+                        )
+                    }
 
-                    // Compact Rung Builder & Element Editor Card (with guided highlights)
+                    val ladderCard: @Composable () -> Unit = {
+                        LadderCanvasCard(
+                            program = state.program,
+                            snapshot = state.plcSnapshot,
+                            selectedRungIndex = state.selectedRungIndex,
+                            onSelectRung = viewModel::selectRung,
+                            onNodeClick = { rungIdx, node ->
+                                viewModel.selectRung(rungIdx)
+                                editingNodeTarget = rungIdx to node
+                            },
+                            isDropTargetActive = isOverDropZone,
+                            validationIssues = state.validationIssues,
+                            modifier = Modifier.onGloballyPositioned { coords ->
+                                dropZoneBounds = coords.boundsInRoot()
+                            }
+                        )
+                    }
+
                     val activeRung = state.rungs.getOrNull(state.selectedRungIndex)
-                    RungBuilderCard(
-                        state = state,
-                        activeRung = activeRung,
-                        guidedHint = guidedHint,
-                        onSelectRung = viewModel::selectRung,
-                        onAddRung = { viewModel.addRung() },
-                        onDeleteRung = { idx -> viewModel.deleteRung(idx) },
-                        onOpenAddInput = { showAddInputSheet = true },
-                        onOpenAddBranch = { showAddBranchDialog = true },
-                        onOpenAddOutput = { showAddOutputSheet = true },
-                        onRemoveInput = { nodeId ->
-                            viewModel.removeInputElement(state.selectedRungIndex, nodeId)
-                        },
-                        onRemoveOutput = { outId ->
-                            viewModel.removeOutputElement(state.selectedRungIndex, outId)
-                        }
-                    )
+                    val builderCard: @Composable () -> Unit = {
+                        RungBuilderCard(
+                            state = state,
+                            activeRung = activeRung,
+                            guidedHint = guidedHint,
+                            onSelectRung = viewModel::selectRung,
+                            onAddRung = { viewModel.addRung() },
+                            onDuplicateRung = { idx -> viewModel.duplicateRung(idx) },
+                            onMoveRungUp = { idx -> viewModel.moveRung(idx, idx - 1) },
+                            onMoveRungDown = { idx -> viewModel.moveRung(idx, idx + 1) },
+                            onEditRungComment = { idx -> editingCommentRungIdx = idx },
+                            onDeleteRung = { idx -> viewModel.deleteRung(idx) },
+                            onOpenAddInput = { showAddInputSheet = true },
+                            onOpenAddBranch = { showAddBranchDialog = true },
+                            onOpenAddOutput = { showAddOutputSheet = true },
+                            onRemoveInput = { nodeId ->
+                                viewModel.removeInputElement(state.selectedRungIndex, nodeId)
+                            },
+                            onRemoveOutput = { outId ->
+                                viewModel.removeOutputElement(state.selectedRungIndex, outId)
+                            }
+                        )
+                    }
 
-                    // Compact 2-Column Field I/O Pushbuttons & Switches
-                    IoControlDeck(
-                        controls = state.ioControls,
-                        inputStates = state.inputStates,
-                        snapshot = state.plcSnapshot,
-                        onSetInput = viewModel::setIoState,
-                        onPulseInput = viewModel::pulseIo,
-                        onResetPlc = viewModel::resetPlc,
-                        highlightedInputTag = if (guidedHint?.action == GuidedBuildAction.TEST_IO) {
-                            guidedHint.recommendedTag
-                        } else {
-                            null
+                    val ioDeck: @Composable () -> Unit = {
+                        IoControlDeck(
+                            controls = state.ioControls,
+                            inputStates = state.inputStates,
+                            snapshot = state.plcSnapshot,
+                            onSetInput = viewModel::setIoState,
+                            onPulseInput = viewModel::pulseIo,
+                            onResetPlc = viewModel::resetPlc,
+                            highlightedInputTag = if (guidedHint?.action == GuidedBuildAction.TEST_IO) {
+                                guidedHint.recommendedTag
+                            } else {
+                                null
+                            }
+                        )
+                    }
+
+                    if (isWideWorkbench) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(0.92f)
+                            ) {
+                                machineCard()
+                                activeForcesBanner()
+                                ioDeck()
+                            }
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1.25f)
+                            ) {
+                                ladderCard()
+                                builderCard()
+                            }
                         }
-                    )
+                    } else {
+                        machineCard()
+                        activeForcesBanner()
+                        ladderCard()
+                        builderCard()
+                        ioDeck()
+                    }
                 }
 
                 SandboxSubTab.WATCH -> {
@@ -1071,6 +1121,19 @@ fun SandboxScreen(
             }
         )
     }
+
+    editingCommentRungIdx?.let { rungIdx ->
+        val currentComment = state.rungs.getOrNull(rungIdx)?.comment.orEmpty()
+        EditRungCommentDialog(
+            rungIndex = rungIdx,
+            initialComment = currentComment,
+            onDismiss = { editingCommentRungIdx = null },
+            onConfirm = { newComment ->
+                viewModel.updateRungComment(rungIdx, newComment)
+                editingCommentRungIdx = null
+            }
+        )
+    }
 }
 
 @Composable
@@ -1334,6 +1397,10 @@ private fun RungBuilderCard(
     guidedHint: GuidedStepHint?,
     onSelectRung: (Int) -> Unit,
     onAddRung: () -> Unit,
+    onDuplicateRung: (Int) -> Unit,
+    onMoveRungUp: (Int) -> Unit,
+    onMoveRungDown: (Int) -> Unit,
+    onEditRungComment: (Int) -> Unit,
     onDeleteRung: (Int) -> Unit,
     onOpenAddInput: () -> Unit,
     onOpenAddBranch: () -> Unit,
@@ -1364,14 +1431,72 @@ private fun RungBuilderCard(
                     color = LogixGreen
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = { onMoveRungUp(state.selectedRungIndex) },
+                        enabled = state.selectedRungIndex > 0,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("sandbox_move_rung_up_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowUpward,
+                            contentDescription = "Move Rung Up",
+                            tint = if (state.selectedRungIndex > 0) IndustrialCyan else SteelMuted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onMoveRungDown(state.selectedRungIndex) },
+                        enabled = state.selectedRungIndex < state.rungs.lastIndex,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("sandbox_move_rung_down_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowDownward,
+                            contentDescription = "Move Rung Down",
+                            tint = if (state.selectedRungIndex < state.rungs.lastIndex) IndustrialCyan else SteelMuted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onEditRungComment(state.selectedRungIndex) },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("sandbox_edit_rung_comment_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "Edit Rung Comment",
+                            tint = OffWhiteText,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onDuplicateRung(state.selectedRungIndex) },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("sandbox_duplicate_rung_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = "Duplicate Selected Rung",
+                            tint = PanelAmber,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                     if (state.rungs.size > 1) {
                         IconButton(
                             onClick = { onDeleteRung(state.selectedRungIndex) },
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(28.dp)
                                 .minimumInteractiveComponentSize()
                                 .testTag("sandbox_delete_rung_button")
                         ) {
@@ -1379,10 +1504,11 @@ private fun RungBuilderCard(
                                 imageVector = Icons.Filled.DeleteOutline,
                                 contentDescription = "Delete Selected Rung",
                                 tint = FaultRed,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.width(2.dp))
                     OutlinedButton(
                         onClick = onAddRung,
                         border = BorderStroke(
@@ -1428,7 +1554,7 @@ private fun RungBuilderCard(
                         onClick = { onSelectRung(idx) },
                         label = {
                             Text(
-                                text = if (highlightSelect) "R${idx.toString().padStart(2, '0')} ★" else "R${idx.toString().padStart(4, '0')}",
+                                text = if (highlightSelect) "R${idx.toString().padStart(4, '0')} ★" else "R${idx.toString().padStart(4, '0')}",
                                 style = MaterialTheme.typography.labelSmall
                             )
                         },
@@ -3550,6 +3676,62 @@ private fun formatOutputLabel(out: OutputInstruction): String = when (out) {
     is ResNode -> "RES(${out.tag})"
     is MovNode -> "MOV(${out.sourceTag ?: out.sourceLiteral} -> ${out.destTag})"
     is MathNode -> "${out.op.mnemonic}(${out.sourceATag ?: out.sourceALiteral} ${out.op.symbol} ${out.sourceBTag ?: out.sourceBLiteral} -> ${out.destTag})"
+}
+
+@Composable
+private fun EditRungCommentDialog(
+    rungIndex: Int,
+    initialComment: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var commentText by remember(rungIndex, initialComment) { mutableStateOf(initialComment) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = GunmetalSurface,
+        title = {
+            Text(
+                text = "R${rungIndex.toString().padStart(4, '0')} Comment",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = OffWhiteText
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = commentText,
+                onValueChange = { commentText = it },
+                label = { Text("Describe rung purpose") },
+                singleLine = false,
+                maxLines = 3,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = IndustrialCyan,
+                    unfocusedBorderColor = BorderSlate,
+                    focusedTextColor = OffWhiteText,
+                    unfocusedTextColor = OffWhiteText,
+                    focusedLabelColor = IndustrialCyan,
+                    unfocusedLabelColor = SteelMuted
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("dialog_rung_comment_input")
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(commentText) },
+                colors = ButtonDefaults.buttonColors(containerColor = LogixGreen, contentColor = ObsidianBg),
+                modifier = Modifier.testTag("dialog_confirm_rung_comment")
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = SteelMuted)
+            }
+        }
+    )
 }
 
 private fun sanitizeJsonFileName(title: String): String {

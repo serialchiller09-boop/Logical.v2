@@ -21,13 +21,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +88,8 @@ fun MachineVisualizerCard(
     selectedScenario: MachineScenario = MachineScenario.AUTO,
     onSelectScenario: ((MachineScenario) -> Unit)? = null,
     onLoadScenarioDemo: ((MachineScenario) -> Unit)? = null,
+    compactMode: Boolean = false,
+    onToggleCompact: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val visualState = remember(snapshot, programTags, hasValidationErrors, selectedScenario) {
@@ -204,91 +210,113 @@ fun MachineVisualizerCard(
                         )
                     }
                 }
+
+                if (onToggleCompact != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = onToggleCompact,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("machine_visualizer_compact_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (compactMode) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                            contentDescription = if (compactMode) "Expand Machine View" else "Collapse Machine View",
+                            tint = SteelMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
 
-            if (onSelectScenario != null) {
+            if (!compactMode) {
+                if (onSelectScenario != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        MachineScenario.entries.forEach { scenario ->
+                            val active = selectedScenario == scenario
+                            FilterChip(
+                                selected = active,
+                                onClick = { onSelectScenario(scenario) },
+                                label = {
+                                    Text(
+                                        text = scenario.label,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IndustrialCyanDim,
+                                    selectedLabelColor = IndustrialCyan,
+                                    containerColor = RecessedRail,
+                                    labelColor = SteelMuted
+                                ),
+                                modifier = Modifier.testTag("machine_scenario_${scenario.name.lowercase(Locale.US)}")
+                            )
+                        }
+
+                        if (onLoadScenarioDemo != null && selectedScenario != MachineScenario.AUTO) {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onLoadScenarioDemo(selectedScenario) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayArrow,
+                                        contentDescription = null,
+                                        tint = LogixGreen,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = "Demo",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = LogixGreenDim,
+                                    labelColor = LogixGreen
+                                ),
+                                modifier = Modifier.testTag("machine_load_demo_chip")
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                        .height(80.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ObsidianBg)
                 ) {
-                    MachineScenario.entries.forEach { scenario ->
-                        val active = selectedScenario == scenario
-                        FilterChip(
-                            selected = active,
-                            onClick = { onSelectScenario(scenario) },
-                            label = {
-                                Text(
-                                    text = scenario.label,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = IndustrialCyanDim,
-                                selectedLabelColor = IndustrialCyan,
-                                containerColor = RecessedRail,
-                                labelColor = SteelMuted
-                            ),
-                            modifier = Modifier.testTag("machine_scenario_${scenario.name.lowercase(Locale.US)}")
-                        )
-                    }
-
-                    if (onLoadScenarioDemo != null && selectedScenario != MachineScenario.AUTO) {
-                        FilterChip(
-                            selected = false,
-                            onClick = { onLoadScenarioDemo(selectedScenario) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = null,
-                                    tint = LogixGreen,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = "Demo",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = LogixGreenDim,
-                                labelColor = LogixGreen
-                            ),
-                            modifier = Modifier.testTag("machine_load_demo_chip")
-                        )
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        when (visualState.mode) {
+                            MachineVisualMode.CONVEYOR_LINE -> drawConveyorScene(visualState, motionPhase)
+                            MachineVisualMode.SORTING_DIVERTER -> drawDiverterScene(visualState, motionPhase)
+                            MachineVisualMode.BOTTLING_LINE -> drawBottlingScene(visualState, motionPhase)
+                            MachineVisualMode.TRAFFIC_SIGNAL -> drawTrafficScene(visualState, motionPhase)
+                            MachineVisualMode.TIMER_STATION -> drawTimerRotorScene(visualState, motionPhase)
+                            MachineVisualMode.PALLETIZER -> drawPalletizerScene(visualState, motionPhase)
+                        }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(4.dp))
+            } else {
+                Spacer(modifier = Modifier.height(2.dp))
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(80.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ObsidianBg)
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    when (visualState.mode) {
-                        MachineVisualMode.CONVEYOR_LINE -> drawConveyorScene(visualState, motionPhase)
-                        MachineVisualMode.SORTING_DIVERTER -> drawDiverterScene(visualState, motionPhase)
-                        MachineVisualMode.BOTTLING_LINE -> drawBottlingScene(visualState, motionPhase)
-                        MachineVisualMode.TRAFFIC_SIGNAL -> drawTrafficScene(visualState, motionPhase)
-                        MachineVisualMode.TIMER_STATION -> drawTimerRotorScene(visualState, motionPhase)
-                        MachineVisualMode.PALLETIZER -> drawPalletizerScene(visualState, motionPhase)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = visualState.statusHeadline,

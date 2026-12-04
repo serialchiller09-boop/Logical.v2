@@ -429,6 +429,102 @@ object LadderPatternCatalog {
                     )
                 )
             }
+        ),
+        LadderPattern(
+            id = "pat_math_scaling",
+            title = "Analog PSI Scaling (MUL/ADD)",
+            category = PatternCategory.SEQUENCER,
+            mnemonicPreview = "MUL(AO_Pot_1 × 2 -> Scaled_PSI) + ADD(+10 -> Line_PSI)",
+            summary = "Flip Aux_Switch ON to scale AO_Pot_1 (×2 + 10 = Line_PSI); GRT > 120 energizes dual parallel alarm/pilot outputs.",
+            requiredTags = listOf(
+                SandboxTagDef("Aux_Switch", SandboxTagKind.SELECTOR),
+                SandboxTagDef("AO_Pot_1", SandboxTagKind.ANALOG_POT),
+                SandboxTagDef("Scaled_PSI", SandboxTagKind.INT_REG),
+                SandboxTagDef("Line_PSI", SandboxTagKind.INT_REG),
+                SandboxTagDef("LED_G1", SandboxTagKind.LED_GREEN),
+                SandboxTagDef("LED_A1", SandboxTagKind.LED_AMBER)
+            ),
+            buildRungs = { startIndex, nextId ->
+                listOf(
+                    LadderRung(
+                        index = startIndex,
+                        comment = "Gain stage: Scaled_PSI = AO_Pot_1 × 2",
+                        inputs = listOf(XicNode(nextId("xic"), "Aux_Switch")),
+                        outputs = listOf(
+                            MathNode(
+                                id = nextId("math"),
+                                op = MathOp.MUL,
+                                sourceATag = "AO_Pot_1",
+                                sourceALiteral = 0,
+                                sourceBTag = null,
+                                sourceBLiteral = 2,
+                                destTag = "Scaled_PSI"
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = startIndex + 1,
+                        comment = "Offset stage: Line_PSI = Scaled_PSI + 10",
+                        inputs = listOf(XicNode(nextId("xic"), "Aux_Switch")),
+                        outputs = listOf(
+                            MathNode(
+                                id = nextId("math"),
+                                op = MathOp.ADD,
+                                sourceATag = "Scaled_PSI",
+                                sourceALiteral = 0,
+                                sourceBTag = null,
+                                sourceBLiteral = 10,
+                                destTag = "Line_PSI"
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = startIndex + 2,
+                        comment = "High pressure drives parallel pilot & alarm coils",
+                        inputs = listOf(GrtNode(nextId("grt"), "Line_PSI", 120)),
+                        outputs = listOf(
+                            OteNode(nextId("ote"), "LED_A1"),
+                            OteNode(nextId("ote"), "LED_G1")
+                        )
+                    )
+                )
+            }
+        ),
+        LadderPattern(
+            id = "pat_parallel_outputs",
+            title = "Motor + Timer + Pilot (Parallel Out)",
+            category = PatternCategory.LOGIC,
+            mnemonicPreview = "(Start_PB | LED_G1) & Stop_NC -> [LED_G1 || TON || LED_G2]",
+            summary = "Single sealed rung branches downward into three parallel outputs: motor coil, run timer, and pilot light.",
+            requiredTags = listOf(
+                SandboxTagDef("Start_PB", SandboxTagKind.INPUT_NO),
+                SandboxTagDef("Stop_NC", SandboxTagKind.INPUT_NC),
+                SandboxTagDef("LED_G1", SandboxTagKind.LED_GREEN),
+                SandboxTagDef("LED_G2", SandboxTagKind.LED_GREEN)
+            ),
+            buildRungs = { startIndex, nextId ->
+                listOf(
+                    LadderRung(
+                        index = startIndex,
+                        comment = "Parallel output branches: motor, run timer, and status lamp",
+                        inputs = listOf(
+                            ParallelBranchNode(
+                                id = nextId("br"),
+                                branches = listOf(
+                                    listOf(XicNode(nextId("xic"), "Start_PB")),
+                                    listOf(XicNode(nextId("xic"), "LED_G1"))
+                                )
+                            ),
+                            XicNode(nextId("xic"), "Stop_NC")
+                        ),
+                        outputs = listOf(
+                            OteNode(nextId("ote"), "LED_G1"),
+                            TonNode(nextId("ton"), "Run_Tmr", 1500L),
+                            OteNode(nextId("ote"), "LED_G2")
+                        )
+                    )
+                )
+            }
         )
     )
 }

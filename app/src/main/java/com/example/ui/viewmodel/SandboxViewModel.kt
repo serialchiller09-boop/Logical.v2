@@ -24,6 +24,8 @@ import com.example.plc.LadderValidationIssue
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MachineScenario
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.MovNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
@@ -86,7 +88,11 @@ enum class SandboxOutputType(val mnemonic: String, val title: String) {
     CTU("CTU", "Count Up Counter"),
     CTD("CTD", "Count Down Counter"),
     RES("RES", "Reset Timer / Counter"),
-    MOV("MOV", "Move Integer Value")
+    MOV("MOV", "Move Integer Value"),
+    ADD("ADD", "Add (A + B -> Dest)"),
+    SUB("SUB", "Subtract (A - B -> Dest)"),
+    MUL("MUL", "Multiply (A × B -> Dest)"),
+    DIV("DIV", "Divide (A ÷ B -> Dest)")
 }
 
 data class SandboxUiState(
@@ -129,9 +135,14 @@ data class SandboxUiState(
     val intRegisterTags: List<String>
         get() = buildList {
             tags.filter { it.kind == SandboxTagKind.INT_REG }.forEach { add(it.name) }
-            rungs.flatMap { it.outputs }.filterIsInstance<MovNode>().forEach { mov ->
-                if (mov.destTag !in this && tags.none { it.name == mov.destTag && it.kind == SandboxTagKind.ANALOG_POT }) {
-                    add(mov.destTag)
+            rungs.flatMap { it.outputs }.forEach { out ->
+                val dest = when (out) {
+                    is MovNode -> out.destTag
+                    is MathNode -> out.destTag
+                    else -> null
+                }
+                if (dest != null && dest !in this && tags.none { it.name == dest && it.kind == SandboxTagKind.ANALOG_POT }) {
+                    add(dest)
                 }
             }
         }
@@ -1220,11 +1231,22 @@ class SandboxViewModel(
         outputType: SandboxOutputType,
         tagName: String,
         presetValue: Long = 1500L,
-        movSourceTag: String? = null
+        movSourceTag: String? = null,
+        mathSourceBTag: String? = null,
+        mathSourceBLiteral: Int = 1
     ) {
         hasUserEditedSinceInit = true
+        val isMath = outputType in setOf(
+            SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV
+        )
         val cleanTag = tagName.trim().replace(Regex("[^A-Za-z0-9_]+"), "_").trim('_')
-            .ifEmpty { if (outputType == SandboxOutputType.MOV) "Step_No" else "Out_1" }
+            .ifEmpty {
+                when {
+                    outputType == SandboxOutputType.MOV -> "Step_No"
+                    isMath -> "Scaled_Val"
+                    else -> "Out_1"
+                }
+            }
 
         val newOut: OutputInstruction = when (outputType) {
             SandboxOutputType.OTE -> OteNode(nextId("ote"), cleanTag)
@@ -1242,6 +1264,23 @@ class SandboxViewModel(
                 sourceLiteral = presetValue.toInt(),
                 destTag = cleanTag
             )
+            SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV -> {
+                val op = when (outputType) {
+                    SandboxOutputType.ADD -> MathOp.ADD
+                    SandboxOutputType.SUB -> MathOp.SUB
+                    SandboxOutputType.MUL -> MathOp.MUL
+                    else -> MathOp.DIV
+                }
+                MathNode(
+                    id = nextId("math"),
+                    op = op,
+                    sourceATag = movSourceTag?.takeIf { it.isNotBlank() },
+                    sourceALiteral = presetValue.toInt(),
+                    sourceBTag = mathSourceBTag?.takeIf { it.isNotBlank() },
+                    sourceBLiteral = mathSourceBLiteral,
+                    destTag = cleanTag
+                )
+            }
         }
 
         val shouldRegisterBool = outputType in setOf(
@@ -1251,7 +1290,7 @@ class SandboxViewModel(
             _uiState.update {
                 it.copy(tags = it.tags + SandboxTagDef(cleanTag, SandboxTagKind.COIL_BOOL))
             }
-        } else if (outputType == SandboxOutputType.MOV && _uiState.value.tags.none { it.name == cleanTag }) {
+        } else if ((outputType == SandboxOutputType.MOV || isMath) && _uiState.value.tags.none { it.name == cleanTag }) {
             _uiState.update {
                 it.copy(
                     tags = it.tags + SandboxTagDef(cleanTag, SandboxTagKind.INT_REG),
@@ -1338,11 +1377,22 @@ class SandboxViewModel(
         outputType: SandboxOutputType,
         tagName: String,
         presetValue: Long = 1500L,
-        movSourceTag: String? = null
+        movSourceTag: String? = null,
+        mathSourceBTag: String? = null,
+        mathSourceBLiteral: Int = 1
     ) {
         hasUserEditedSinceInit = true
+        val isMath = outputType in setOf(
+            SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV
+        )
         val cleanTag = tagName.trim().replace(Regex("[^A-Za-z0-9_]+"), "_").trim('_')
-            .ifEmpty { if (outputType == SandboxOutputType.MOV) "Step_No" else "Out_1" }
+            .ifEmpty {
+                when {
+                    outputType == SandboxOutputType.MOV -> "Step_No"
+                    isMath -> "Scaled_Val"
+                    else -> "Out_1"
+                }
+            }
 
         val updatedOut: OutputInstruction = when (outputType) {
             SandboxOutputType.OTE -> OteNode(outputId, cleanTag)
@@ -1360,6 +1410,23 @@ class SandboxViewModel(
                 sourceLiteral = presetValue.toInt(),
                 destTag = cleanTag
             )
+            SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV -> {
+                val op = when (outputType) {
+                    SandboxOutputType.ADD -> MathOp.ADD
+                    SandboxOutputType.SUB -> MathOp.SUB
+                    SandboxOutputType.MUL -> MathOp.MUL
+                    else -> MathOp.DIV
+                }
+                MathNode(
+                    id = outputId,
+                    op = op,
+                    sourceATag = movSourceTag?.takeIf { it.isNotBlank() },
+                    sourceALiteral = presetValue.toInt(),
+                    sourceBTag = mathSourceBTag?.takeIf { it.isNotBlank() },
+                    sourceBLiteral = mathSourceBLiteral,
+                    destTag = cleanTag
+                )
+            }
         }
 
         val shouldRegisterBool = outputType in setOf(
@@ -1369,7 +1436,7 @@ class SandboxViewModel(
             _uiState.update {
                 it.copy(tags = it.tags + SandboxTagDef(cleanTag, SandboxTagKind.COIL_BOOL))
             }
-        } else if (outputType == SandboxOutputType.MOV && _uiState.value.tags.none { it.name.equals(cleanTag, ignoreCase = true) }) {
+        } else if ((outputType == SandboxOutputType.MOV || isMath) && _uiState.value.tags.none { it.name.equals(cleanTag, ignoreCase = true) }) {
             _uiState.update {
                 it.copy(
                     tags = it.tags + SandboxTagDef(cleanTag, SandboxTagKind.INT_REG),

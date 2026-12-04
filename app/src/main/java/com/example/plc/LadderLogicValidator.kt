@@ -67,7 +67,7 @@ object LadderLogicValidator {
                     is RtoNode -> timerCounterTags += out.tag
                     is CtuNode -> timerCounterTags += out.tag
                     is CtdNode -> timerCounterTags += out.tag
-                    is ResNode, is MovNode -> Unit
+                    is ResNode, is MovNode, is MathNode -> Unit
                 }
             }
         }

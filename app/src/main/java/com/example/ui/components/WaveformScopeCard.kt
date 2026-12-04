@@ -47,6 +47,7 @@ import com.example.plc.LadderNode
 import com.example.plc.LadderRung
 import com.example.plc.LesNode
 import com.example.plc.LimNode
+import com.example.plc.MathNode
 import com.example.plc.MovNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
@@ -151,6 +152,11 @@ object WaveformChannelExtractor {
                     is MovNode -> {
                         addNumeric(out.destTag)
                         out.sourceTag?.let { addNumeric(it) }
+                    }
+                    is MathNode -> {
+                        addNumeric(out.destTag)
+                        out.sourceATag?.let { addNumeric(it) }
+                        out.sourceBTag?.let { addNumeric(it) }
                     }
                     else -> Unit
                 }

@@ -2,6 +2,8 @@ package com.example
 
 import com.example.data.curriculum.TroubleshootingCatalog
 import com.example.plc.LimNode
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.MovNode
 import com.example.plc.XicNode
 import com.example.plc.XioNode
@@ -36,7 +38,7 @@ class TroubleshootingCatalogTest {
 
     @Test
     fun `every faulty starter program fails verification before repair`() {
-        assertEquals(8, TroubleshootingCatalog.challenges.size)
+        assertEquals(9, TroubleshootingCatalog.challenges.size)
 
         TroubleshootingCatalog.challenges.forEach { challenge ->
             val result = challenge.verifyFix(challenge.faultyProgram.rungs, challenge.ioControls)
@@ -48,7 +50,7 @@ class TroubleshootingCatalogTest {
     }
 
     @Test
-    fun `repairing all 8 fault challenges via TroubleshootingViewModel passes verification`() {
+    fun `repairing all 9 fault challenges via TroubleshootingViewModel passes verification`() {
         val vm = TroubleshootingViewModel()
         if (vm.uiState.value.isScanning) vm.toggleScanning()
 
@@ -114,6 +116,25 @@ class TroubleshootingCatalogTest {
         assertTrue(vm.uiState.value.plcSnapshot.boolTags["Pressure_Alarm"] == true)
         assertTrue(vm.verifyCurrentFix().passed)
 
-        assertEquals(8, vm.uiState.value.solvedChallengeIds.size)
+        // 9. tr_math_scaling_bug: switch Rung 0 MathNode from SUB to MUL(AO_Pot_1 * 2 -> Scaled_PSI)
+        vm.loadChallenge("tr_math_scaling_bug")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        val mathNode = vm.uiState.value.rungs[0].outputs.filterIsInstance<MathNode>().first()
+        vm.updateMathParams(
+            rungIndex = 0,
+            outputId = mathNode.id,
+            op = MathOp.MUL,
+            sourceATag = "AO_Pot_1",
+            sourceALiteral = 0,
+            sourceBTag = null,
+            sourceBLiteral = 2
+        )
+        vm.stepSingleScan()
+        assertEquals(150, vm.uiState.value.plcSnapshot.intTags["Scaled_PSI"])
+        assertTrue(vm.uiState.value.plcSnapshot.boolTags["High_PSI_Lamp"] == true)
+        assertTrue(vm.uiState.value.plcSnapshot.boolTags["Relief_Valve"] == true)
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        assertEquals(9, vm.uiState.value.solvedChallengeIds.size)
     }
 }

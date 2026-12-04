@@ -64,6 +64,7 @@ import com.example.plc.LadderRung
 import com.example.plc.LadderValidationIssue
 import com.example.plc.LesNode
 import com.example.plc.LimNode
+import com.example.plc.MathNode
 import com.example.plc.MovNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
@@ -487,22 +488,25 @@ private fun RungRow(
                     .widthIn(min = 20.dp)
             )
 
-            // Output Nodes
-            rung.outputs.forEachIndexed { idx, output ->
-                OutputInstructionView(
+            // Output Nodes: single output inline; 2+ outputs rendered as downward parallel output branches
+            if (rung.outputs.size <= 1) {
+                rung.outputs.forEach { output ->
+                    OutputInstructionView(
+                        rungIndex = rung.index,
+                        output = output,
+                        isRungTrue = rungTrue,
+                        snapshot = snapshot,
+                        onNodeClick = onNodeClick
+                    )
+                }
+            } else {
+                ParallelOutputsView(
                     rungIndex = rung.index,
-                    output = output,
+                    outputs = rung.outputs,
                     isRungTrue = rungTrue,
                     snapshot = snapshot,
                     onNodeClick = onNodeClick
                 )
-                if (idx < rung.outputs.lastIndex) {
-                    WireSegment(
-                        isEnergized = rungTrue,
-                        onMainRail = true,
-                        modifier = Modifier.width(10.dp)
-                    )
-                }
             }
 
             WireSegment(
@@ -1204,6 +1208,143 @@ private fun OutputInstructionView(
                 modifier = tapModifier
             )
         }
+        is MathNode -> {
+            val valA = output.sourceATag?.let { readNumericSnapshotTag(snapshot, it) } ?: output.sourceALiteral
+            val valB = output.sourceBTag?.let { readNumericSnapshotTag(snapshot, it) } ?: output.sourceBLiteral
+            val dstVal = readNumericSnapshotTag(snapshot, output.destTag)
+            MathBlockView(
+                mnemonic = output.op.mnemonic,
+                symbol = output.op.symbol,
+                sourceALabel = output.sourceATag?.let { "$it ($valA)" } ?: output.sourceALiteral.toString(),
+                sourceBLabel = output.sourceBTag?.let { "$it ($valB)" } ?: output.sourceBLiteral.toString(),
+                destTag = output.destTag,
+                destValue = dstVal,
+                isRungTrue = isRungTrue,
+                modifier = tapModifier
+            )
+        }
+    }
+}
+
+/**
+ * Traditional RSLogix / Studio 5000 downward parallel output branches:
+ * Output 0 stays aligned with the main rung rail (y = 34.dp), while outputs 1..N
+ * drop DOWN vertically and return to the L2 collector rail.
+ */
+@Composable
+private fun ParallelOutputsView(
+    rungIndex: Int,
+    outputs: List<OutputInstruction>,
+    isRungTrue: Boolean,
+    snapshot: PlcSnapshot,
+    onNodeClick: ((LadderNode) -> Unit)? = null
+) {
+    val branchSpacing = 8.dp
+    val rowHeightsPx = remember(outputs.size) {
+        mutableStateListOf<Int>().apply {
+            repeat(outputs.size) { add(0) }
+        }
+    }
+    val railColor by animateColorAsState(
+        targetValue = if (isRungTrue) LogixGreen else InactiveWire,
+        animationSpec = tween(120),
+        label = "parallelOutputsRail"
+    )
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(branchSpacing),
+        modifier = Modifier
+            .width(IntrinsicSize.Max)
+            .testTag("parallel_outputs_rung_$rungIndex")
+            .drawBehind {
+                val stroke = 3.dp.toPx()
+                val wireOffsetPx = 34.dp.toPx()
+                val spacingPx = branchSpacing.toPx()
+                val defaultRowHeightPx = 68.dp.toPx()
+
+                fun outputWireY(index: Int): Float {
+                    var top = 0f
+                    for (i in 0 until index) {
+                        val h = rowHeightsPx.getOrNull(i)?.takeIf { it > 0 }?.toFloat()
+                            ?: defaultRowHeightPx
+                        top += h + spacingPx
+                    }
+                    return top + wireOffsetPx
+                }
+
+                if (outputs.size >= 2 && size.height > wireOffsetPx * 2f) {
+                    val topY = wireOffsetPx
+                    val bottomY = outputWireY(outputs.lastIndex)
+                        .coerceAtMost(size.height - wireOffsetPx)
+                    val leftX = stroke / 2f
+                    val rightX = size.width - stroke / 2f
+
+                    if (isRungTrue) {
+                        drawLine(
+                            color = LogixGreen.copy(alpha = 0.24f),
+                            start = Offset(leftX, topY),
+                            end = Offset(leftX, bottomY),
+                            strokeWidth = 7.dp.toPx(),
+                            cap = StrokeCap.Square
+                        )
+                        drawLine(
+                            color = LogixGreen.copy(alpha = 0.24f),
+                            start = Offset(rightX, topY),
+                            end = Offset(rightX, bottomY),
+                            strokeWidth = 7.dp.toPx(),
+                            cap = StrokeCap.Square
+                        )
+                    }
+
+                    drawLine(
+                        color = railColor,
+                        start = Offset(leftX, topY),
+                        end = Offset(leftX, bottomY),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Square
+                    )
+                    drawLine(
+                        color = railColor,
+                        start = Offset(rightX, topY),
+                        end = Offset(rightX, bottomY),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Square
+                    )
+                }
+            }
+    ) {
+        outputs.forEachIndexed { idx, output ->
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { sz ->
+                        if (idx < rowHeightsPx.size && rowHeightsPx[idx] != sz.height) {
+                            rowHeightsPx[idx] = sz.height
+                        }
+                    }
+            ) {
+                WireSegment(
+                    isEnergized = isRungTrue,
+                    onMainRail = true,
+                    modifier = Modifier.width(10.dp)
+                )
+                OutputInstructionView(
+                    rungIndex = rungIndex,
+                    output = output,
+                    isRungTrue = isRungTrue,
+                    snapshot = snapshot,
+                    onNodeClick = onNodeClick
+                )
+                WireSegment(
+                    isEnergized = isRungTrue,
+                    onMainRail = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .widthIn(min = 10.dp)
+                )
+            }
+        }
     }
 }
 
@@ -1665,6 +1806,73 @@ private fun MoveBlockView(
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = "SRC: $sourceLabel",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = SteelMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "DST: $destTag = $destValue",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                color = if (isRungTrue) LogixGreen else OffWhiteText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun MathBlockView(
+    mnemonic: String,
+    symbol: String,
+    sourceALabel: String,
+    sourceBLabel: String,
+    destTag: String,
+    destValue: Int,
+    isRungTrue: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (isRungTrue) LogixGreen else BorderSlate
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (isRungTrue) LogixGreenDim else ElevatedCard,
+        border = BorderStroke(1.5.dp, borderColor),
+        modifier = modifier.width(164.dp)
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$mnemonic ($symbol)",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (isRungTrue) LogixGreen else PanelAmber
+                )
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = if (isRungTrue) LogixGreen.copy(alpha = 0.2f) else RecessedRail
+                ) {
+                    Text(
+                        text = if (isRungTrue) "EXEC" else "HOLD",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                        color = if (isRungTrue) LogixGreen else SteelMuted,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "A: $sourceALabel",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = SteelMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "B: $sourceBLabel",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = SteelMuted,
                 maxLines = 1,

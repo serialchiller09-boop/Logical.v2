@@ -159,7 +159,8 @@ object GuidedSandboxMissionCatalog {
             palletBatchMission(),
             trafficSignalMission(),
             stepSequencerMission(),
-            limWindowAlarmMission()
+            limWindowAlarmMission(),
+            mathScalingMission()
         )
     }
 
@@ -753,6 +754,123 @@ object GuidedSandboxMissionCatalog {
                 val results = listOf(
                     GuidedRungProgress(0, "R0: Safe Band", 30, r0Passed, r0Steps, 3),
                     GuidedRungProgress(1, "R1: Wrap Alarm", 35, r1Passed, r1Steps, 4)
+                )
+                GuidedMissionEvaluation(
+                    mission = missionRef,
+                    rungResults = results,
+                    nextHint = hint,
+                    isMissionComplete = results.all { it.passed },
+                    totalXpPossible = results.sumOf { it.xpReward },
+                    earnedXpPossible = results.filter { it.passed }.sumOf { it.xpReward }
+                )
+            }
+        )
+        return missionRef
+    }
+
+    private fun mathScalingMission(): GuidedSandboxMission {
+        lateinit var missionRef: GuidedSandboxMission
+        missionRef = GuidedSandboxMission(
+            id = "gm_math_scaling",
+            shortTitle = "7. Math Scale",
+            title = "Math Scaling & Parallel Out",
+            scenario = MachineScenario.CONVEYOR,
+            starterComment = "Rung 0: XIC(Aux_Switch) -> MUL(AO_Pot_1 × 2 -> Scaled_Val)",
+            totalXp = 90,
+            evaluate = { rungs, snap, issues, selectedRungIndex ->
+                val hasError = issues.any { it.severity == ValidationSeverity.ERROR }
+                val r0 = rungs.getOrNull(0)
+                val r0Aux = r0?.inputs.orEmpty().any { it is XicNode && it.tag == "Aux_Switch" }
+                val r0Mul = r0?.outputs.orEmpty().any {
+                    it is MathNode && it.op == MathOp.MUL && it.destTag == "Scaled_Val" &&
+                        it.sourceATag == "AO_Pot_1"
+                }
+                val potVal = snap.analogTags["AO_Pot_1"] ?: 0
+                val scaledVal = snap.intTags["Scaled_Val"] ?: 0
+                val r0Struct = r0Aux && r0Mul && !hasError
+                val r0Live = snap.boolTags["Aux_Switch"] == true && potVal > 0 && scaledVal > potVal
+
+                val r1 = rungs.getOrNull(1)
+                val hasR1 = r1 != null
+                val r1Grt = r1?.inputs.orEmpty().any { it is GrtNode && it.tag == "Scaled_Val" }
+                val r1LedG1 = r1?.outputs.orEmpty().any { it is OteNode && it.tag == "LED_G1" }
+                val r1LedA1 = r1?.outputs.orEmpty().any { it is OteNode && it.tag == "LED_A1" }
+                val r1Struct = hasR1 && r1Grt && r1LedG1 && r1LedA1 && !hasError
+                val r1Live = snap.boolTags["LED_G1"] == true && snap.boolTags["LED_A1"] == true
+                val r1Passed = r1Struct && r1Live
+
+                val r0Passed = r0Struct && (r0Live || r1Struct)
+                val r0Steps = listOf(r0Aux, r0Mul, r0Passed).count { it }
+                val r1Steps = listOf(hasR1, r1Grt, r1LedG1, r1LedA1, r1Passed).count { it }
+
+                val hint: GuidedStepHint? = when {
+                    hasError -> GuidedStepHint(
+                        action = GuidedBuildAction.FIX_ERROR,
+                        targetRungIndex = issues.firstOrNull { it.severity == ValidationSeverity.ERROR }?.rungIndices?.firstOrNull() ?: 0,
+                        prompt = "Fix error: ${issues.firstOrNull { it.severity == ValidationSeverity.ERROR }?.title ?: "Check rung"}"
+                    )
+                    !r0Struct -> when {
+                        selectedRungIndex != 0 -> GuidedStepHint(GuidedBuildAction.SELECT_RUNG, 0, "Select Rung 0000")
+                        !r0Aux -> GuidedStepHint(
+                            action = GuidedBuildAction.ADD_CONTACT,
+                            targetRungIndex = 0,
+                            prompt = "Tap Contact -> XIC(Aux_Switch)",
+                            recommendedInputMnemonic = "XIC",
+                            recommendedTag = "Aux_Switch"
+                        )
+                        else -> GuidedStepHint(
+                            action = GuidedBuildAction.ADD_OUTPUT,
+                            targetRungIndex = 0,
+                            prompt = "Tap Output -> MUL(AO_Pot_1 × 2 -> Scaled_Val)",
+                            recommendedOutputMnemonic = "MUL",
+                            recommendedTag = "Scaled_Val",
+                            recommendedPreset = 2L
+                        )
+                    }
+                    !r0Live && !r1Struct -> GuidedStepHint(
+                        action = GuidedBuildAction.TEST_IO,
+                        targetRungIndex = 0,
+                        prompt = "Flip Aux_Switch ON & raise AO_Pot_1 > 0% (+30 XP)",
+                        recommendedTag = "Aux_Switch"
+                    )
+                    !r1Struct -> when {
+                        !hasR1 -> GuidedStepHint(GuidedBuildAction.ADD_RUNG, 1, "Scaling works! Tap + Rung for Parallel Outputs")
+                        selectedRungIndex != 1 -> GuidedStepHint(GuidedBuildAction.SELECT_RUNG, 1, "Tap Rung 0001 chip")
+                        !r1Grt -> GuidedStepHint(
+                            action = GuidedBuildAction.ADD_CONTACT,
+                            targetRungIndex = 1,
+                            prompt = "Tap Contact -> GRT(Scaled_Val > 80)",
+                            recommendedInputMnemonic = "GRT",
+                            recommendedTag = "Scaled_Val",
+                            recommendedThreshold = 80
+                        )
+                        !r1LedG1 -> GuidedStepHint(
+                            action = GuidedBuildAction.ADD_OUTPUT,
+                            targetRungIndex = 1,
+                            prompt = "Tap Output -> OTE(LED_G1)",
+                            recommendedOutputMnemonic = "OTE",
+                            recommendedTag = "LED_G1"
+                        )
+                        else -> GuidedStepHint(
+                            action = GuidedBuildAction.ADD_OUTPUT,
+                            targetRungIndex = 1,
+                            prompt = "Tap + Out Br -> Parallel OTE(LED_A1)",
+                            recommendedOutputMnemonic = "OTE",
+                            recommendedTag = "LED_A1"
+                        )
+                    }
+                    !r1Live -> GuidedStepHint(
+                        action = GuidedBuildAction.TEST_IO,
+                        targetRungIndex = 1,
+                        prompt = "Slide AO_Pot_1 > 40% with Aux_Switch ON to drive both branches (+60 XP)",
+                        recommendedTag = "AO_Pot_1"
+                    )
+                    else -> null
+                }
+
+                val results = listOf(
+                    GuidedRungProgress(0, "R0: MUL Scale", 30, r0Passed, r0Steps, 3),
+                    GuidedRungProgress(1, "R1: Parallel Out", 60, r1Passed, r1Steps, 5)
                 )
                 GuidedMissionEvaluation(
                     mission = missionRef,

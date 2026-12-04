@@ -120,6 +120,16 @@ class PlcScanEngine(
                             intTags.putIfAbsent(src, 0)
                         }
                     }
+                    is MathNode -> {
+                        if (!analogTags.containsKey(output.destTag) && !output.destTag.contains('.')) {
+                            intTags.putIfAbsent(output.destTag, 0)
+                        }
+                        listOfNotNull(output.sourceATag, output.sourceBTag).forEach { src ->
+                            if (!analogTags.containsKey(src) && !src.contains('.')) {
+                                intTags.putIfAbsent(src, 0)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -613,6 +623,25 @@ class PlcScanEngine(
                         analogTags[output.destTag] = valueToMove.coerceIn(0, 100)
                     } else {
                         intTags[output.destTag] = valueToMove
+                    }
+                }
+            }
+            is MathNode -> {
+                if (rungIn) {
+                    val a = output.sourceATag?.let(::readNumericTag) ?: output.sourceALiteral
+                    val b = output.sourceBTag?.let(::readNumericTag) ?: output.sourceBLiteral
+                    val result: Int? = when (output.op) {
+                        MathOp.ADD -> a + b
+                        MathOp.SUB -> a - b
+                        MathOp.MUL -> a * b
+                        MathOp.DIV -> if (b != 0) a / b else null
+                    }
+                    if (result != null) {
+                        if (analogTags.containsKey(output.destTag) && !intTags.containsKey(output.destTag)) {
+                            analogTags[output.destTag] = result.coerceIn(0, 100)
+                        } else {
+                            intTags[output.destTag] = result
+                        }
                     }
                 }
             }

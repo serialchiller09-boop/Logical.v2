@@ -286,6 +286,20 @@ object SandboxSerializer {
                 appendKey("sourceLiteral"); append(node.sourceLiteral); append(',')
                 appendKey("destTag"); appendJsonString(node.destTag)
             }
+            is MathNode -> {
+                appendKey("type"); appendJsonString("MATH"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("op"); appendJsonString(node.op.name); append(',')
+                if (node.sourceATag != null) {
+                    appendKey("sourceATag"); appendJsonString(node.sourceATag); append(',')
+                }
+                appendKey("sourceALiteral"); append(node.sourceALiteral); append(',')
+                if (node.sourceBTag != null) {
+                    appendKey("sourceBTag"); appendJsonString(node.sourceBTag); append(',')
+                }
+                appendKey("sourceBLiteral"); append(node.sourceBLiteral); append(',')
+                appendKey("destTag"); appendJsonString(node.destTag)
+            }
         }
         append('}')
     }
@@ -394,6 +408,24 @@ object SandboxSerializer {
                     id = id,
                     sourceTag = sourceTag,
                     sourceLiteral = sourceLiteral,
+                    destTag = destTag
+                )
+            }
+            "MATH" -> {
+                val opName = obj["op"] as? String ?: "ADD"
+                val op = MathOp.entries.firstOrNull { it.name == opName } ?: MathOp.ADD
+                val destTag = obj["destTag"] as? String ?: return null
+                val sourceATag = obj["sourceATag"] as? String
+                val sourceALiteral = (obj["sourceALiteral"] as? Number)?.toInt() ?: 0
+                val sourceBTag = obj["sourceBTag"] as? String
+                val sourceBLiteral = (obj["sourceBLiteral"] as? Number)?.toInt() ?: 1
+                MathNode(
+                    id = id,
+                    op = op,
+                    sourceATag = sourceATag,
+                    sourceALiteral = sourceALiteral,
+                    sourceBTag = sourceBTag,
+                    sourceBLiteral = sourceBLiteral,
                     destTag = destTag
                 )
             }

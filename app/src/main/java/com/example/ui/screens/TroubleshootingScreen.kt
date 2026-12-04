@@ -93,6 +93,8 @@ import com.example.plc.LadderRung
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MachineScenario
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.MovNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
@@ -142,6 +144,7 @@ private fun defaultScenarioForChallenge(challengeId: String): MachineScenario = 
     "tr_non_retentive_timer" -> MachineScenario.TIMED_PRESS
     "tr_stuck_step_sequencer" -> MachineScenario.BOTTLING_LINE
     "tr_inverted_lim_alarm" -> MachineScenario.CONVEYOR
+    "tr_math_scaling_bug" -> MachineScenario.BOTTLING_LINE
     else -> MachineScenario.AUTO
 }
 
@@ -179,6 +182,7 @@ fun TroubleshootingScreen(
     var tappedNodeTarget by remember { mutableStateOf<Pair<Int, LadderNode>?>(null) }
     var compareEditTarget by remember { mutableStateOf<Pair<Int, LadderNode>?>(null) }
     var movEditTarget by remember { mutableStateOf<Pair<Int, MovNode>?>(null) }
+    var mathEditTarget by remember { mutableStateOf<Pair<Int, MathNode>?>(null) }
     var showAddContactDialog by remember { mutableStateOf(false) }
     var showAddBranchDialog by remember { mutableStateOf(false) }
     var showAddOutputDialog by remember { mutableStateOf(false) }
@@ -541,6 +545,7 @@ fun TroubleshootingScreen(
                         onAddOrBranch = { showAddBranchDialog = true },
                         onChangeOutputType = { outputId -> outputTypeTargetId = outputId },
                         onEditMov = { mov -> movEditTarget = selectedRung.index to mov },
+                        onEditMath = { math -> mathEditTarget = selectedRung.index to math },
                         onRetargetOutput = { outputId -> tagPickerTarget = true to outputId },
                         onRemoveOutput = { outputId -> viewModel.removeOutputNode(selectedRung.index, outputId) },
                         onAddOutput = { showAddOutputDialog = true }
@@ -748,6 +753,23 @@ fun TroubleshootingScreen(
                                 .minimumInteractiveComponentSize()
                         ) {
                             Text("Edit MOV Source Value")
+                        }
+                    }
+                    if (node is MathNode) {
+                        Button(
+                            onClick = {
+                                mathEditTarget = rungIdx to node
+                                tappedNodeTarget = null
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PanelAmberDim,
+                                contentColor = PanelAmber
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                        ) {
+                            Text("Edit Math (Op & Sources)")
                         }
                     }
                     if (isOutput) {
@@ -980,6 +1002,156 @@ fun TroubleshootingScreen(
             },
             dismissButton = {
                 TextButton(onClick = { movEditTarget = null }) {
+                    Text("Cancel", color = SteelMuted)
+                }
+            }
+        )
+    }
+
+    // Math Instruction (ADD/SUB/MUL/DIV) Editor Dialog
+    mathEditTarget?.let { (rungIdx, math) ->
+        var selectedOp by remember(math.id) { mutableStateOf(math.op) }
+        var useSrcATag by remember(math.id) { mutableStateOf(math.sourceATag != null) }
+        val numericTagChoices = remember(activeChallenge.availableTags, state.analogValues, state.plcSnapshot.intTags) {
+            (state.analogValues.keys + state.plcSnapshot.intTags.keys + activeChallenge.availableTags)
+                .distinct()
+        }
+        var srcATag by remember(math.id) {
+            mutableStateOf(math.sourceATag ?: numericTagChoices.firstOrNull().orEmpty())
+        }
+        var srcALitText by remember(math.id) { mutableStateOf(math.sourceALiteral.toString()) }
+        var useSrcBTag by remember(math.id) { mutableStateOf(math.sourceBTag != null) }
+        var srcBTag by remember(math.id) {
+            mutableStateOf(math.sourceBTag ?: numericTagChoices.firstOrNull().orEmpty())
+        }
+        var srcBLitText by remember(math.id) { mutableStateOf(math.sourceBLiteral.toString()) }
+        val parsedA = srcALitText.trim().toIntOrNull()
+        val parsedB = srcBLitText.trim().toIntOrNull()
+        val canSave = (!useSrcATag && parsedA != null || useSrcATag && srcATag.isNotBlank()) &&
+            (!useSrcBTag && parsedB != null || useSrcBTag && srcBTag.isNotBlank())
+
+        AlertDialog(
+            onDismissRequest = { mathEditTarget = null },
+            containerColor = GunmetalSurface,
+            title = { Text("Edit ${selectedOp.mnemonic} -> ${math.destTag}", color = OffWhiteText) },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    Text("Operation", style = MaterialTheme.typography.labelSmall, color = IndustrialCyan)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MathOp.entries.forEach { op ->
+                            FilterChip(
+                                selected = selectedOp == op,
+                                onClick = { selectedOp = op },
+                                label = { Text("${op.mnemonic} (${op.symbol})") }
+                            )
+                        }
+                    }
+
+                    Text("Source A (IN A)", style = MaterialTheme.typography.labelSmall, color = IndustrialCyan)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = useSrcATag, onClick = { useSrcATag = true }, label = { Text("Tag") })
+                        FilterChip(selected = !useSrcATag, onClick = { useSrcATag = false }, label = { Text("Constant") })
+                    }
+                    if (useSrcATag) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            numericTagChoices.forEach { tag ->
+                                FilterChip(
+                                    selected = srcATag == tag,
+                                    onClick = { srcATag = tag },
+                                    label = { Text(tag, fontFamily = FontFamily.Monospace) }
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = srcALitText,
+                            onValueChange = { srcALitText = it },
+                            label = { Text("Source A Integer") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = IndustrialCyan,
+                                unfocusedBorderColor = BorderSlate,
+                                focusedTextColor = OffWhiteText,
+                                unfocusedTextColor = OffWhiteText
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Text("Source B (IN B)", style = MaterialTheme.typography.labelSmall, color = PanelAmber)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = !useSrcBTag, onClick = { useSrcBTag = false }, label = { Text("Constant") })
+                        FilterChip(selected = useSrcBTag, onClick = { useSrcBTag = true }, label = { Text("Tag") })
+                    }
+                    if (useSrcBTag) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            numericTagChoices.forEach { tag ->
+                                FilterChip(
+                                    selected = srcBTag == tag,
+                                    onClick = { srcBTag = tag },
+                                    label = { Text(tag, fontFamily = FontFamily.Monospace) }
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = srcBLitText,
+                            onValueChange = { srcBLitText = it },
+                            label = { Text(if (selectedOp == MathOp.DIV) "Divisor (Non-Zero)" else "Source B Integer") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PanelAmber,
+                                unfocusedBorderColor = BorderSlate,
+                                focusedTextColor = OffWhiteText,
+                                unfocusedTextColor = OffWhiteText
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1, 2, 5, 10, 100).forEach { v ->
+                                FilterChip(
+                                    selected = parsedB == v,
+                                    onClick = { srcBLitText = v.toString() },
+                                    label = { Text("$v") }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateMathParams(
+                            rungIndex = rungIdx,
+                            outputId = math.id,
+                            op = selectedOp,
+                            sourceATag = if (useSrcATag) srcATag else null,
+                            sourceALiteral = parsedA ?: 0,
+                            sourceBTag = if (useSrcBTag) srcBTag else null,
+                            sourceBLiteral = parsedB ?: 1
+                        )
+                        mathEditTarget = null
+                    },
+                    enabled = canSave,
+                    colors = ButtonDefaults.buttonColors(containerColor = LogixGreen, contentColor = ObsidianBg)
+                ) {
+                    Text("Save ${selectedOp.mnemonic}")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { mathEditTarget = null }) {
                     Text("Cancel", color = SteelMuted)
                 }
             }
@@ -1374,6 +1546,7 @@ private fun FaultRepairEditorCard(
     onAddOrBranch: () -> Unit,
     onChangeOutputType: (String) -> Unit,
     onEditMov: (MovNode) -> Unit,
+    onEditMath: (MathNode) -> Unit,
     onRetargetOutput: (String) -> Unit,
     onRemoveOutput: (String) -> Unit,
     onAddOutput: () -> Unit
@@ -1651,15 +1824,19 @@ private fun FaultRepairEditorCard(
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
-                                        if (out is MovNode) onEditMov(out) else onRetargetOutput(out.id)
+                                        when (out) {
+                                            is MovNode -> onEditMov(out)
+                                            is MathNode -> onEditMath(out)
+                                            else -> onRetargetOutput(out.id)
+                                        }
                                     }
                                     .testTag("repair_out_tag_${out.id}")
                             ) {
                                 Text(
-                                    text = if (out is MovNode) {
-                                        "${out.sourceTag ?: out.sourceLiteral} → ${out.destTag}"
-                                    } else {
-                                        out.tag
+                                    text = when (out) {
+                                        is MovNode -> "${out.sourceTag ?: out.sourceLiteral} → ${out.destTag}"
+                                        is MathNode -> "${out.sourceATag ?: out.sourceALiteral} ${out.op.symbol} ${out.sourceBTag ?: out.sourceBLiteral} → ${out.destTag}"
+                                        else -> out.tag
                                     },
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontFamily = FontFamily.Monospace
@@ -1700,7 +1877,10 @@ private fun FaultRepairEditorCard(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, tint = PanelAmber, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Add Output", color = PanelAmber)
+                Text(
+                    text = if (selectedRung.outputs.isNotEmpty()) "Add Parallel Output" else "Add Output",
+                    color = PanelAmber
+                )
             }
         }
     }
@@ -1888,4 +2068,5 @@ private fun outputMnemonic(out: OutputInstruction): String = when (out) {
     is CtdNode -> "CTD"
     is ResNode -> "RES"
     is MovNode -> "MOV"
+    is MathNode -> out.op.mnemonic
 }

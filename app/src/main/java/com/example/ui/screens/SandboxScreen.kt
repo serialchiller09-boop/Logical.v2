@@ -108,6 +108,8 @@ import com.example.plc.LadderRung
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MachineScenario
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.MovNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
@@ -1000,13 +1002,15 @@ fun SandboxScreen(
             state = state,
             guidedHint = guidedHint,
             onDismiss = { showAddOutputSheet = false },
-            onAddOutput = { outputType, tag, preset, movSourceTag ->
+            onAddOutput = { outputType, tag, preset, srcATag, srcBTag, srcBLit ->
                 viewModel.addOutputElement(
                     rungIndex = state.selectedRungIndex,
                     outputType = outputType,
                     tagName = tag,
                     presetValue = preset,
-                    movSourceTag = movSourceTag
+                    movSourceTag = srcATag,
+                    mathSourceBTag = srcBTag,
+                    mathSourceBLiteral = srcBLit
                 )
                 showAddOutputSheet = false
             }
@@ -1044,14 +1048,16 @@ fun SandboxScreen(
                 )
                 editingNodeTarget = null
             },
-            onSaveOutput = { type, tag, preset, movSourceTag ->
+            onSaveOutput = { type, tag, preset, srcATag, srcBTag, srcBLit ->
                 viewModel.editOutputNode(
                     rungIndex = rungIdx,
                     outputId = targetNode.id,
                     outputType = type,
                     tagName = tag,
                     presetValue = preset,
-                    movSourceTag = movSourceTag
+                    movSourceTag = srcATag,
+                    mathSourceBTag = srcBTag,
+                    mathSourceBLiteral = srcBLit
                 )
                 editingNodeTarget = null
             },
@@ -1516,7 +1522,11 @@ private fun RungBuilderCard(
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
-                            text = if (highlightOutput) "Output ★" else "Output",
+                            text = when {
+                                highlightOutput -> "Output ★"
+                                activeRung.outputs.isNotEmpty() -> "+ Out Br"
+                                else -> "Output"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             softWrap = false,
@@ -2034,7 +2044,7 @@ private fun AddOutputElementSheet(
     state: SandboxUiState,
     guidedHint: GuidedStepHint? = null,
     onDismiss: () -> Unit,
-    onAddOutput: (SandboxOutputType, String, Long, String?) -> Unit
+    onAddOutput: (SandboxOutputType, String, Long, String?, String?, Int) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val guidedOutput = guidedHint?.takeIf { it.action == GuidedBuildAction.ADD_OUTPUT }
@@ -2049,8 +2059,15 @@ private fun AddOutputElementSheet(
     val existingIntTags = state.intRegisterTags
     val recommendedTag = guidedOutput?.recommendedTag
     val recommendedPreset = guidedOutput?.recommendedPreset
-    var customName by remember(recommendedTag, existingBoolCoils) {
-        mutableStateOf(recommendedTag ?: existingBoolCoils.firstOrNull() ?: "LED_G1")
+    val isInitialMath = selectedType in setOf(
+        SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV
+    )
+    var customName by remember(recommendedTag, existingBoolCoils, existingIntTags) {
+        mutableStateOf(
+            recommendedTag
+                ?: if (isInitialMath) (existingIntTags.firstOrNull() ?: "Scaled_Val")
+                else (existingBoolCoils.firstOrNull() ?: "LED_G1")
+        )
     }
     var presetValue by remember(recommendedPreset, selectedType) {
         mutableStateOf(
@@ -2069,6 +2086,34 @@ private fun AddOutputElementSheet(
     var movLiteralText by remember(recommendedPreset, selectedType) {
         mutableStateOf((recommendedPreset ?: 10L).toString())
     }
+    var mathUseSourceATag by remember(state.numericTags) {
+        mutableStateOf(state.numericTags.isNotEmpty())
+    }
+    var mathSourceATag by remember(state.numericTags) {
+        mutableStateOf(
+            state.numericTags.firstOrNull { it == "AO_Pot_1" }
+                ?: state.numericTags.firstOrNull().orEmpty()
+        )
+    }
+    var mathSourceALiteralText by remember { mutableStateOf("0") }
+    var mathUseSourceBTag by remember { mutableStateOf(false) }
+    var mathSourceBTag by remember(state.numericTags) {
+        mutableStateOf(state.numericTags.firstOrNull().orEmpty())
+    }
+    var mathSourceBLiteralText by remember(recommendedPreset, selectedType) {
+        mutableStateOf(
+            when {
+                recommendedPreset != null -> recommendedPreset.toString()
+                selectedType == SandboxOutputType.MUL || selectedType == SandboxOutputType.DIV -> "2"
+                else -> "10"
+            }
+        )
+    }
+
+    val activeRungHasOutputs = state.rungs.getOrNull(state.selectedRungIndex)?.outputs?.isNotEmpty() == true
+    val isMathType = selectedType in setOf(
+        SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2082,7 +2127,27 @@ private fun AddOutputElementSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Text("Add Output Instruction", style = MaterialTheme.typography.titleLarge, color = OffWhiteText)
+            Text(
+                text = if (activeRungHasOutputs) "Add Parallel Output Branch" else "Add Output Instruction",
+                style = MaterialTheme.typography.titleLarge,
+                color = OffWhiteText
+            )
+
+            if (activeRungHasOutputs) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = IndustrialCyanDim.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Adds a parallel output branch below existing output(s) on this rung.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IndustrialCyan,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
 
             if (guidedOutput != null) {
                 Surface(
@@ -2117,6 +2182,9 @@ private fun AddOutputElementSheet(
             ) {
                 SandboxOutputType.entries.forEach { type ->
                     val isRecommended = recommendedType == type
+                    val typeIsMath = type in setOf(
+                        SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV
+                    )
                     FilterChip(
                         selected = selectedType == type,
                         onClick = {
@@ -2127,6 +2195,7 @@ private fun AddOutputElementSheet(
                                 type == SandboxOutputType.CTU || type == SandboxOutputType.CTD -> "Counter_1"
                                 type == SandboxOutputType.RES -> existingTimersCounters.firstOrNull() ?: "Timer_1"
                                 type == SandboxOutputType.MOV -> existingIntTags.firstOrNull() ?: "Step_No"
+                                typeIsMath -> existingIntTags.firstOrNull() ?: "Scaled_Val"
                                 else -> existingBoolCoils.firstOrNull() ?: "LED_G1"
                             }
                             presetValue = when {
@@ -2135,6 +2204,13 @@ private fun AddOutputElementSheet(
                                 type == SandboxOutputType.CTD -> 0L
                                 type == SandboxOutputType.MOV -> 10L
                                 else -> 1500L
+                            }
+                            if (typeIsMath) {
+                                mathSourceBLiteralText = (
+                                    if (isRecommended && recommendedPreset != null) recommendedPreset
+                                    else if (type == SandboxOutputType.MUL || type == SandboxOutputType.DIV) 2L
+                                    else 10L
+                                    ).toString()
                             }
                         },
                         border = if (isRecommended) {
@@ -2163,7 +2239,9 @@ private fun AddOutputElementSheet(
             OutlinedTextField(
                 value = customName,
                 onValueChange = { customName = it },
-                label = { Text(if (selectedType == SandboxOutputType.MOV) "Destination Tag (DEST)" else "Target Tag Name") },
+                label = {
+                    Text(if (selectedType == SandboxOutputType.MOV || isMathType) "Destination Tag (DEST)" else "Target Tag Name")
+                },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LogixGreen,
@@ -2176,9 +2254,9 @@ private fun AddOutputElementSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            val baseQuickPicks = when (selectedType) {
-                SandboxOutputType.RES -> existingTimersCounters
-                SandboxOutputType.MOV -> existingIntTags
+            val baseQuickPicks = when {
+                selectedType == SandboxOutputType.RES -> existingTimersCounters
+                selectedType == SandboxOutputType.MOV || isMathType -> existingIntTags
                 else -> existingBoolCoils
             }
             val quickPicks = remember(baseQuickPicks, recommendedTag) {
@@ -2273,6 +2351,111 @@ private fun AddOutputElementSheet(
                 }
             }
 
+            if (isMathType) {
+                Text("Source A (IN A)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = mathUseSourceATag,
+                        onClick = { mathUseSourceATag = true },
+                        label = { Text("Numeric Tag") }
+                    )
+                    FilterChip(
+                        selected = !mathUseSourceATag,
+                        onClick = { mathUseSourceATag = false },
+                        label = { Text("Constant") }
+                    )
+                }
+                if (mathUseSourceATag) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        state.numericTags.forEach { src ->
+                            FilterChip(
+                                selected = mathSourceATag == src,
+                                onClick = { mathSourceATag = src },
+                                label = { Text(src) }
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = mathSourceALiteralText,
+                        onValueChange = { mathSourceALiteralText = it },
+                        label = { Text("Source A Integer") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = IndustrialCyan,
+                            unfocusedBorderColor = BorderSlate,
+                            focusedTextColor = OffWhiteText,
+                            unfocusedTextColor = OffWhiteText
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Text("Source B (IN B)", style = MaterialTheme.typography.labelMedium, color = PanelAmber)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !mathUseSourceBTag,
+                        onClick = { mathUseSourceBTag = false },
+                        label = { Text("Constant") }
+                    )
+                    FilterChip(
+                        selected = mathUseSourceBTag,
+                        onClick = { mathUseSourceBTag = true },
+                        label = { Text("Numeric Tag") }
+                    )
+                }
+                if (mathUseSourceBTag) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        state.numericTags.forEach { src ->
+                            FilterChip(
+                                selected = mathSourceBTag == src,
+                                onClick = { mathSourceBTag = src },
+                                label = { Text(src) }
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = mathSourceBLiteralText,
+                        onValueChange = { mathSourceBLiteralText = it },
+                        label = { Text(if (selectedType == SandboxOutputType.DIV) "Divisor (Non-Zero)" else "Source B Integer") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PanelAmber,
+                            unfocusedBorderColor = BorderSlate,
+                            focusedTextColor = OffWhiteText,
+                            unfocusedTextColor = OffWhiteText
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val mathBPresets = remember(recommendedPreset) {
+                        val base = listOf(1, 2, 5, 10, 100)
+                        val rec = recommendedPreset?.toInt()
+                        if (rec != null && rec !in base) (base + rec).sorted() else base
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        mathBPresets.forEach { v ->
+                            FilterChip(
+                                selected = mathSourceBLiteralText.trim().toIntOrNull() == v,
+                                onClick = { mathSourceBLiteralText = v.toString() },
+                                label = { Text("$v") }
+                            )
+                        }
+                    }
+                }
+            }
+
             val isTimerType = selectedType in setOf(SandboxOutputType.TON, SandboxOutputType.TOF, SandboxOutputType.RTO)
             val isCounterType = selectedType in setOf(SandboxOutputType.CTU, SandboxOutputType.CTD)
             if (isTimerType || isCounterType) {
@@ -2322,24 +2505,39 @@ private fun AddOutputElementSheet(
             }
 
             val movLitInt = movLiteralText.trim().toIntOrNull()
+            val mathLitA = mathSourceALiteralText.trim().toIntOrNull()
+            val mathLitB = mathSourceBLiteralText.trim().toIntOrNull()
             val movReady = selectedType != SandboxOutputType.MOV ||
                 (if (movUseSourceTag) movSourceTag.isNotBlank() else movLitInt != null)
+            val mathReady = !isMathType || (
+                (if (mathUseSourceATag) mathSourceATag.isNotBlank() else mathLitA != null) &&
+                    (if (mathUseSourceBTag) mathSourceBTag.isNotBlank() else mathLitB != null)
+                )
 
             Button(
                 onClick = {
-                    val effectivePreset = if (selectedType == SandboxOutputType.MOV) {
-                        (movLitInt ?: 0).toLong()
-                    } else {
-                        presetValue
+                    val effectivePreset = when {
+                        selectedType == SandboxOutputType.MOV -> (movLitInt ?: 0).toLong()
+                        isMathType -> (mathLitA ?: 0).toLong()
+                        else -> presetValue
                     }
+                    val srcATag = when {
+                        selectedType == SandboxOutputType.MOV && movUseSourceTag -> movSourceTag
+                        isMathType && mathUseSourceATag -> mathSourceATag
+                        else -> null
+                    }
+                    val srcBTag = if (isMathType && mathUseSourceBTag) mathSourceBTag else null
+                    val srcBLit = if (isMathType) (mathLitB ?: 1) else 1
                     onAddOutput(
                         selectedType,
                         customName,
                         effectivePreset,
-                        if (selectedType == SandboxOutputType.MOV && movUseSourceTag) movSourceTag else null
+                        srcATag,
+                        srcBTag,
+                        srcBLit
                     )
                 },
-                enabled = customName.isNotBlank() && movReady,
+                enabled = customName.isNotBlank() && movReady && mathReady,
                 colors = ButtonDefaults.buttonColors(containerColor = LogixGreen, contentColor = ObsidianBg),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -2347,11 +2545,23 @@ private fun AddOutputElementSheet(
                     .minimumInteractiveComponentSize()
                     .testTag("sheet_confirm_add_output")
             ) {
-                val btnText = if (selectedType == SandboxOutputType.MOV) {
-                    val srcDesc = if (movUseSourceTag) movSourceTag else "${movLitInt ?: 0}"
-                    "Insert MOV($srcDesc -> $customName)"
-                } else {
-                    "Insert ${selectedType.mnemonic}($customName)"
+                val btnText = when {
+                    selectedType == SandboxOutputType.MOV -> {
+                        val srcDesc = if (movUseSourceTag) movSourceTag else "${movLitInt ?: 0}"
+                        "Insert MOV($srcDesc -> $customName)"
+                    }
+                    isMathType -> {
+                        val opSym = when (selectedType) {
+                            SandboxOutputType.ADD -> "+"
+                            SandboxOutputType.SUB -> "-"
+                            SandboxOutputType.MUL -> "×"
+                            else -> "÷"
+                        }
+                        val aDesc = if (mathUseSourceATag) mathSourceATag else "${mathLitA ?: 0}"
+                        val bDesc = if (mathUseSourceBTag) mathSourceBTag else "${mathLitB ?: 1}"
+                        "Insert ${selectedType.mnemonic}($aDesc $opSym $bDesc -> $customName)"
+                    }
+                    else -> "Insert ${selectedType.mnemonic}($customName)"
                 }
                 Text(btnText, style = MaterialTheme.typography.titleSmall)
             }
@@ -2486,7 +2696,7 @@ private fun EditLadderNodeSheet(
     guidedHint: GuidedStepHint?,
     onDismiss: () -> Unit,
     onSaveInput: (SandboxInputType, String, Int, String?, Int) -> Unit,
-    onSaveOutput: (SandboxOutputType, String, Long, String?) -> Unit,
+    onSaveOutput: (SandboxOutputType, String, Long, String?, String?, Int) -> Unit,
     onDeleteNode: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2516,6 +2726,12 @@ private fun EditLadderNodeSheet(
                 is CtdNode -> SandboxOutputType.CTD
                 is ResNode -> SandboxOutputType.RES
                 is MovNode -> SandboxOutputType.MOV
+                is MathNode -> when (node.op) {
+                    MathOp.ADD -> SandboxOutputType.ADD
+                    MathOp.SUB -> SandboxOutputType.SUB
+                    MathOp.MUL -> SandboxOutputType.MUL
+                    MathOp.DIV -> SandboxOutputType.DIV
+                }
             }
             val initialTag = when (node) {
                 is OteNode -> node.tag
@@ -2528,6 +2744,7 @@ private fun EditLadderNodeSheet(
                 is CtdNode -> node.tag
                 is ResNode -> node.tag
                 is MovNode -> node.destTag
+                is MathNode -> node.destTag
             }
             val initialPreset = when (node) {
                 is TonNode -> node.presetMs
@@ -2536,6 +2753,7 @@ private fun EditLadderNodeSheet(
                 is CtuNode -> node.presetCount.toLong()
                 is CtdNode -> node.presetCount.toLong()
                 is MovNode -> node.sourceLiteral.toLong()
+                is MathNode -> node.sourceALiteral.toLong()
                 else -> 1500L
             }
             var selectedType by remember(node.id) { mutableStateOf(initialType) }
@@ -2548,11 +2766,36 @@ private fun EditLadderNodeSheet(
             var movLiteralText by remember(node.id) {
                 mutableStateOf(((node as? MovNode)?.sourceLiteral ?: 10).toString())
             }
+            var mathUseSourceATag by remember(node.id) {
+                mutableStateOf((node as? MathNode)?.let { it.sourceATag != null } ?: state.numericTags.isNotEmpty())
+            }
+            var mathSourceATag by remember(node.id) {
+                mutableStateOf(
+                    (node as? MathNode)?.sourceATag
+                        ?: state.numericTags.firstOrNull { it == "AO_Pot_1" }
+                        ?: state.numericTags.firstOrNull().orEmpty()
+                )
+            }
+            var mathSourceALiteralText by remember(node.id) {
+                mutableStateOf(((node as? MathNode)?.sourceALiteral ?: 0).toString())
+            }
+            var mathUseSourceBTag by remember(node.id) {
+                mutableStateOf((node as? MathNode)?.sourceBTag != null)
+            }
+            var mathSourceBTag by remember(node.id) {
+                mutableStateOf((node as? MathNode)?.sourceBTag ?: state.numericTags.firstOrNull().orEmpty())
+            }
+            var mathSourceBLiteralText by remember(node.id) {
+                mutableStateOf(((node as? MathNode)?.sourceBLiteral ?: 2).toString())
+            }
 
+            val isMathType = selectedType in setOf(
+                SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV
+            )
             val canDeleteOutput = (rung?.outputs?.size ?: 0) > 1
-            val baseQuickPicks = when (selectedType) {
-                SandboxOutputType.RES -> state.timerAndCounterTags
-                SandboxOutputType.MOV -> state.intRegisterTags
+            val baseQuickPicks = when {
+                selectedType == SandboxOutputType.RES -> state.timerAndCounterTags
+                selectedType == SandboxOutputType.MOV || isMathType -> state.intRegisterTags
                 else -> state.writableCoilTags
             }
             val quickPicks = remember(baseQuickPicks, tagText) {
@@ -2617,6 +2860,9 @@ private fun EditLadderNodeSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     SandboxOutputType.entries.forEach { type ->
+                        val typeIsMath = type in setOf(
+                            SandboxOutputType.ADD, SandboxOutputType.SUB, SandboxOutputType.MUL, SandboxOutputType.DIV
+                        )
                         FilterChip(
                             selected = selectedType == type,
                             onClick = {
@@ -2628,6 +2874,8 @@ private fun EditLadderNodeSheet(
                                 }
                                 if (type == SandboxOutputType.MOV && tagText in state.writableCoilTags) {
                                     tagText = state.intRegisterTags.firstOrNull() ?: "Step_No"
+                                } else if (typeIsMath && tagText in state.writableCoilTags) {
+                                    tagText = state.intRegisterTags.firstOrNull() ?: "Scaled_Val"
                                 }
                             },
                             label = { Text(type.mnemonic) },
@@ -2644,7 +2892,9 @@ private fun EditLadderNodeSheet(
                 OutlinedTextField(
                     value = tagText,
                     onValueChange = { tagText = it },
-                    label = { Text(if (selectedType == SandboxOutputType.MOV) "Destination Tag (DEST)" else "Target Tag Name") },
+                    label = {
+                        Text(if (selectedType == SandboxOutputType.MOV || isMathType) "Destination Tag (DEST)" else "Target Tag Name")
+                    },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = LogixGreen,
@@ -2731,6 +2981,106 @@ private fun EditLadderNodeSheet(
                     }
                 }
 
+                if (isMathType) {
+                    Text("Source A (IN A)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = mathUseSourceATag,
+                            onClick = { mathUseSourceATag = true },
+                            label = { Text("Numeric Tag") }
+                        )
+                        FilterChip(
+                            selected = !mathUseSourceATag,
+                            onClick = { mathUseSourceATag = false },
+                            label = { Text("Constant") }
+                        )
+                    }
+                    if (mathUseSourceATag) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            state.numericTags.forEach { src ->
+                                FilterChip(
+                                    selected = mathSourceATag == src,
+                                    onClick = { mathSourceATag = src },
+                                    label = { Text(src) }
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = mathSourceALiteralText,
+                            onValueChange = { mathSourceALiteralText = it },
+                            label = { Text("Source A Integer") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = IndustrialCyan,
+                                unfocusedBorderColor = BorderSlate,
+                                focusedTextColor = OffWhiteText,
+                                unfocusedTextColor = OffWhiteText
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Text("Source B (IN B)", style = MaterialTheme.typography.labelMedium, color = PanelAmber)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !mathUseSourceBTag,
+                            onClick = { mathUseSourceBTag = false },
+                            label = { Text("Constant") }
+                        )
+                        FilterChip(
+                            selected = mathUseSourceBTag,
+                            onClick = { mathUseSourceBTag = true },
+                            label = { Text("Numeric Tag") }
+                        )
+                    }
+                    if (mathUseSourceBTag) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            state.numericTags.forEach { src ->
+                                FilterChip(
+                                    selected = mathSourceBTag == src,
+                                    onClick = { mathSourceBTag = src },
+                                    label = { Text(src) }
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = mathSourceBLiteralText,
+                            onValueChange = { mathSourceBLiteralText = it },
+                            label = { Text(if (selectedType == SandboxOutputType.DIV) "Divisor (Non-Zero)" else "Source B Integer") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PanelAmber,
+                                unfocusedBorderColor = BorderSlate,
+                                focusedTextColor = OffWhiteText,
+                                unfocusedTextColor = OffWhiteText
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(1, 2, 5, 10, 100).forEach { v ->
+                                FilterChip(
+                                    selected = mathSourceBLiteralText.trim().toIntOrNull() == v,
+                                    onClick = { mathSourceBLiteralText = v.toString() },
+                                    label = { Text("$v") }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 val isTimer = selectedType in setOf(SandboxOutputType.TON, SandboxOutputType.TOF, SandboxOutputType.RTO)
                 val isCounter = selectedType in setOf(SandboxOutputType.CTU, SandboxOutputType.CTD)
                 if (isTimer || isCounter) {
@@ -2762,8 +3112,14 @@ private fun EditLadderNodeSheet(
                 }
 
                 val movLitInt = movLiteralText.trim().toIntOrNull()
+                val mathLitA = mathSourceALiteralText.trim().toIntOrNull()
+                val mathLitB = mathSourceBLiteralText.trim().toIntOrNull()
                 val movReady = selectedType != SandboxOutputType.MOV ||
                     (if (movUseSourceTag) movSourceTag.isNotBlank() else movLitInt != null)
+                val mathReady = !isMathType || (
+                    (if (mathUseSourceATag) mathSourceATag.isNotBlank() else mathLitA != null) &&
+                        (if (mathUseSourceBTag) mathSourceBTag.isNotBlank() else mathLitB != null)
+                    )
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2789,19 +3145,28 @@ private fun EditLadderNodeSheet(
 
                     Button(
                         onClick = {
-                            val effectivePreset = if (selectedType == SandboxOutputType.MOV) {
-                                (movLitInt ?: 0).toLong()
-                            } else {
-                                presetValue
+                            val effectivePreset = when {
+                                selectedType == SandboxOutputType.MOV -> (movLitInt ?: 0).toLong()
+                                isMathType -> (mathLitA ?: 0).toLong()
+                                else -> presetValue
                             }
+                            val srcATag = when {
+                                selectedType == SandboxOutputType.MOV && movUseSourceTag -> movSourceTag
+                                isMathType && mathUseSourceATag -> mathSourceATag
+                                else -> null
+                            }
+                            val srcBTag = if (isMathType && mathUseSourceBTag) mathSourceBTag else null
+                            val srcBLit = if (isMathType) (mathLitB ?: 1) else 1
                             onSaveOutput(
                                 selectedType,
                                 tagText,
                                 effectivePreset,
-                                if (selectedType == SandboxOutputType.MOV && movUseSourceTag) movSourceTag else null
+                                srcATag,
+                                srcBTag,
+                                srcBLit
                             )
                         },
-                        enabled = tagText.isNotBlank() && movReady,
+                        enabled = tagText.isNotBlank() && movReady && mathReady,
                         colors = ButtonDefaults.buttonColors(containerColor = LogixGreen, contentColor = ObsidianBg),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -3184,6 +3549,7 @@ private fun formatOutputLabel(out: OutputInstruction): String = when (out) {
     is CtdNode -> "CTD(${out.tag}, ${out.presetCount})"
     is ResNode -> "RES(${out.tag})"
     is MovNode -> "MOV(${out.sourceTag ?: out.sourceLiteral} -> ${out.destTag})"
+    is MathNode -> "${out.op.mnemonic}(${out.sourceATag ?: out.sourceALiteral} ${out.op.symbol} ${out.sourceBTag ?: out.sourceBLiteral} -> ${out.destTag})"
 }
 
 private fun sanitizeJsonFileName(title: String): String {

@@ -12,6 +12,8 @@ import com.example.plc.IoPinDirection
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LimNode
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.MovNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
@@ -590,6 +592,68 @@ class PlcScanEngineTest {
         assertEquals(450L, snap.timers["Dwell_Tmr"]?.accMs)
         assertTrue(snap.boolTags["Two_Boxes"] == true)
         assertTrue(snap.boolTags["Half_Dwell"] == true)
+    }
+
+    @Test
+    fun `MathNode executes ADD SUB MUL DIV protects against divide by zero and drives parallel outputs`() {
+        val program = LadderProgram(
+            title = "Math & Parallel Outputs",
+            rungs = listOf(
+                LadderRung(
+                    index = 0,
+                    comment = "Scale AO_Pot_1 * 2 and add Offset",
+                    inputs = listOf(XicNode("go", "Enable")),
+                    outputs = listOf(
+                        MathNode("m_mul", MathOp.MUL, "AO_Pot_1", 0, null, 2, "Scaled"),
+                        OteNode("o_run", "Scaling_Active"),
+                        TonNode("t_run", "Hold_Tmr", 100L)
+                    )
+                ),
+                LadderRung(
+                    index = 1,
+                    comment = "Subtract Offset then Divide by Divisor",
+                    inputs = listOf(XicNode("go2", "Enable")),
+                    outputs = listOf(
+                        MathNode("m_add", MathOp.ADD, "Scaled", 0, "Offset", 0, "WithOffset"),
+                        MathNode("m_sub", MathOp.SUB, "WithOffset", 0, null, 5, "Trimmed"),
+                        MathNode("m_div", MathOp.DIV, "Trimmed", 0, "Divisor", 0, "Result")
+                    )
+                )
+            ),
+            initialAnalogTags = mapOf("AO_Pot_1" to 40),
+            initialIntTags = mapOf("Offset" to 15, "Divisor" to 3, "Result" to 999)
+        )
+        val engine = PlcScanEngine(
+            program,
+            listOf(IoControlSpec("Enable", "Enable", IoControlType.SELECTOR_SWITCH, true))
+        )
+
+        // Scan 1 (100ms): Scaled=80, Scaling_Active=true, Hold_Tmr.DN=true, WithOffset=95, Trimmed=90, Result=30
+        var snap = engine.stepScan(100L)
+        assertEquals(80, snap.intTags["Scaled"])
+        assertEquals(95, snap.intTags["WithOffset"])
+        assertEquals(90, snap.intTags["Trimmed"])
+        assertEquals(30, snap.intTags["Result"])
+        assertTrue(snap.boolTags["Scaling_Active"] == true)
+        assertTrue(snap.timers["Hold_Tmr"]?.dn == true)
+
+        // Change Divisor to 0 -> DIV safely holds prior Result (30) without throwing
+        val zeroDivProgram = program.copy(
+            rungs = program.rungs.mapIndexed { idx, r ->
+                if (idx != 1) r else r.copy(
+                    outputs = r.outputs.map { out ->
+                        if (out.id == "m_div") MathNode("m_div", MathOp.DIV, "Trimmed", 0, null, 0, "Result") else out
+                    }
+                )
+            },
+            initialIntTags = mapOf("Offset" to 15, "Result" to 77)
+        )
+        val zeroEngine = PlcScanEngine(
+            zeroDivProgram,
+            listOf(IoControlSpec("Enable", "Enable", IoControlType.SELECTOR_SWITCH, true))
+        )
+        snap = zeroEngine.stepScan(50L)
+        assertEquals(77, snap.intTags["Result"])
     }
 
     @Test

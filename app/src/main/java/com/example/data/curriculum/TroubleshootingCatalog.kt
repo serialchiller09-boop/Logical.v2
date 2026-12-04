@@ -1,12 +1,15 @@
 package com.example.data.curriculum
 
 import com.example.plc.EquNode
+import com.example.plc.GrtNode
 import com.example.plc.IoControlSpec
 import com.example.plc.IoControlType
 import com.example.plc.LadderLogicValidator
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LimNode
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.MovNode
 import com.example.plc.OteNode
 import com.example.plc.ParallelBranchNode
@@ -705,6 +708,105 @@ object TroubleshootingCatalog {
                         label = "High fault (75%) trips Pressure_Alarm ON",
                         passed = tripsHigh,
                         detail = if (tripsHigh) "High-pressure fault detected" else "Alarm stayed OFF at 75%"
+                    )
+                )
+                buildResult(checks)
+            }
+        ),
+        TroubleshootingChallenge(
+            id = "tr_math_scaling_bug",
+            title = "Broken Analog PSI Scaling",
+            difficulty = "Technician III",
+            xpReward = 190,
+            category = "Math & Scaling",
+            symptom = "Even with AO_Pot_1 cranked to 75%, Scaled_PSI only reads 73 instead of 150 PSI—so neither High_PSI_Lamp nor Relief_Valve ever activates!",
+            expectedBehavior = "When Scale_Enable = 1, Scaled_PSI must equal AO_Pot_1 × 2 (so 75% → 150 PSI trips both parallel outputs High_PSI_Lamp and Relief_Valve, while 40% → 80 PSI keeps both OFF).",
+            hint = "Inspect Rung 0000: the math block uses SUB(AO_Pot_1 - 2 -> Scaled_PSI) instead of MUL(AO_Pot_1 × 2). Tap the math block on Rung 0000 and switch the operation to MUL.",
+            availableTags = listOf("Scale_Enable", "AO_Pot_1", "Scaled_PSI", "High_PSI_Lamp", "Relief_Valve"),
+            faultyProgram = LadderProgram(
+                title = "Faulty PSI Scaling Math",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "BUG: Subtracts 2 instead of multiplying AO_Pot_1 × 2",
+                        inputs = listOf(XicNode("tr_ms_1", "Scale_Enable")),
+                        outputs = listOf(
+                            MathNode(
+                                id = "tr_ms_m1",
+                                op = MathOp.SUB,
+                                sourceATag = "AO_Pot_1",
+                                sourceALiteral = 0,
+                                sourceBTag = null,
+                                sourceBLiteral = 2,
+                                destTag = "Scaled_PSI"
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "High pressure drives both lamp and relief valve in parallel",
+                        inputs = listOf(
+                            XicNode("tr_ms_2", "Scale_Enable"),
+                            GrtNode("tr_ms_grt", "Scaled_PSI", 120)
+                        ),
+                        outputs = listOf(
+                            OteNode("tr_ms_o1", "High_PSI_Lamp"),
+                            OteNode("tr_ms_o2", "Relief_Valve")
+                        )
+                    )
+                ),
+                initialAnalogTags = mapOf("AO_Pot_1" to 75),
+                initialIntTags = mapOf("Scaled_PSI" to 0)
+            ),
+            ioControls = listOf(
+                IoControlSpec("Scale_Enable", "Scale_Enable", IoControlType.SELECTOR_SWITCH, true)
+            ),
+            analogValues = mapOf("AO_Pot_1" to 75),
+            verifyFix = { rungs, controls ->
+                val noErrors = LadderLogicValidator.validate(rungs).none { it.severity == ValidationSeverity.ERROR }
+                val engine = PlcScanEngine(
+                    LadderProgram(
+                        title = "Verify Math Scaling",
+                        rungs = rungs,
+                        initialAnalogTags = mapOf("AO_Pot_1" to 75),
+                        initialIntTags = mapOf("Scaled_PSI" to 0)
+                    ),
+                    controls
+                )
+
+                engine.setInputTag("Scale_Enable", true)
+                engine.setAnalogTag("AO_Pot_1", 75)
+                val highSnap = engine.stepScan(50L)
+                val scaled150 = highSnap.intTags["Scaled_PSI"] == 150
+                val bothOutputsOn = highSnap.boolTags["High_PSI_Lamp"] == true &&
+                    highSnap.boolTags["Relief_Valve"] == true
+
+                engine.setAnalogTag("AO_Pot_1", 40)
+                val lowSnap = engine.stepScan(50L)
+                val scaled80 = lowSnap.intTags["Scaled_PSI"] == 80 &&
+                    lowSnap.boolTags["High_PSI_Lamp"] != true &&
+                    lowSnap.boolTags["Relief_Valve"] != true
+
+                val checks = listOf(
+                    VerificationCheckItem(
+                        label = "Valid rung structure",
+                        passed = noErrors,
+                        detail = if (noErrors) "No structural errors" else "Resolve structural error"
+                    ),
+                    VerificationCheckItem(
+                        label = "AO_Pot_1 = 75% scales Scaled_PSI to 150",
+                        passed = scaled150,
+                        detail = if (scaled150) "Scaled_PSI = 150 PSI (75 × 2)" else "Expected Scaled_PSI = 150, got ${highSnap.intTags["Scaled_PSI"]}"
+                    ),
+                    VerificationCheckItem(
+                        label = "Parallel outputs High_PSI_Lamp & Relief_Valve trip at 150 PSI",
+                        passed = bothOutputsOn,
+                        detail = if (bothOutputsOn) "Both parallel output branches energized" else "High_PSI_Lamp=${highSnap.boolTags["High_PSI_Lamp"]}, Relief_Valve=${highSnap.boolTags["Relief_Valve"]}"
+                    ),
+                    VerificationCheckItem(
+                        label = "AO_Pot_1 = 40% scales to 80 PSI & keeps both outputs OFF",
+                        passed = scaled80,
+                        detail = if (scaled80) "Scaled_PSI = 80 PSI and parallel outputs dropped safely" else "Unexpected Scaled_PSI=${lowSnap.intTags["Scaled_PSI"]} or output stayed ON"
                     )
                 )
                 buildResult(checks)

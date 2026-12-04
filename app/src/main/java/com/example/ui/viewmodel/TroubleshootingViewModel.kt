@@ -17,6 +17,8 @@ import com.example.plc.LadderRung
 import com.example.plc.LadderValidationIssue
 import com.example.plc.LesNode
 import com.example.plc.LimNode
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.MovNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
@@ -51,7 +53,11 @@ enum class RepairOutputType(val mnemonic: String) {
     CTU("CTU"),
     CTD("CTD"),
     RES("RES"),
-    MOV("MOV")
+    MOV("MOV"),
+    ADD("ADD"),
+    SUB("SUB"),
+    MUL("MUL"),
+    DIV("DIV")
 }
 
 data class TroubleshootingUiState(
@@ -312,6 +318,40 @@ class TroubleshootingViewModel(
         )
     }
 
+    fun updateMathParams(
+        rungIndex: Int,
+        outputId: String,
+        op: MathOp,
+        sourceATag: String?,
+        sourceALiteral: Int,
+        sourceBTag: String?,
+        sourceBLiteral: Int
+    ) {
+        val cleanA = sourceATag?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanB = sourceBTag?.trim()?.takeIf { it.isNotEmpty() }
+        updateRungs(
+            transform = { rungs ->
+                rungs.mapIndexed { idx, rung ->
+                    if (idx != rungIndex) rung
+                    else rung.copy(outputs = rung.outputs.map { out ->
+                        if (out.id == outputId && out is MathNode) {
+                            out.copy(
+                                op = op,
+                                sourceATag = cleanA,
+                                sourceALiteral = sourceALiteral,
+                                sourceBTag = cleanB,
+                                sourceBLiteral = sourceBLiteral
+                            )
+                        } else {
+                            out
+                        }
+                    })
+                }
+            },
+            status = "Updated ${op.mnemonic}: ${cleanA ?: sourceALiteral} ${op.symbol} ${cleanB ?: sourceBLiteral}"
+        )
+    }
+
     fun addContactToRung(rungIndex: Int, isXic: Boolean, tag: String) {
         val cleanTag = tag.trim()
         if (cleanTag.isEmpty()) return
@@ -544,6 +584,16 @@ class TroubleshootingViewModel(
             is CtdNode -> existing.presetCount
             else -> 3
         }
+        val targetMathOp = when (newType) {
+            RepairOutputType.ADD -> MathOp.ADD
+            RepairOutputType.SUB -> MathOp.SUB
+            RepairOutputType.MUL -> MathOp.MUL
+            RepairOutputType.DIV -> MathOp.DIV
+            else -> null
+        }
+        if (existing is MathNode && targetMathOp != null) {
+            return existing.copy(op = targetMathOp)
+        }
         return createOutput(existing.id, newType, existing.tag, presetMs, presetCount)
     }
 
@@ -559,6 +609,7 @@ class TroubleshootingViewModel(
             is CtdNode -> existing.copy(tag = newTag)
             is ResNode -> existing.copy(tag = newTag)
             is MovNode -> existing.copy(destTag = newTag)
+            is MathNode -> existing.copy(destTag = newTag)
         }
     }
 
@@ -579,6 +630,10 @@ class TroubleshootingViewModel(
         RepairOutputType.CTD -> CtdNode(id, tag, presetCount)
         RepairOutputType.RES -> ResNode(id, tag)
         RepairOutputType.MOV -> MovNode(id, sourceTag = null, sourceLiteral = 10, destTag = tag)
+        RepairOutputType.ADD -> MathNode(id, MathOp.ADD, sourceATag = "AO_Pot_1", sourceALiteral = 0, sourceBTag = null, sourceBLiteral = 10, destTag = tag)
+        RepairOutputType.SUB -> MathNode(id, MathOp.SUB, sourceATag = "AO_Pot_1", sourceALiteral = 0, sourceBTag = null, sourceBLiteral = 10, destTag = tag)
+        RepairOutputType.MUL -> MathNode(id, MathOp.MUL, sourceATag = "AO_Pot_1", sourceALiteral = 0, sourceBTag = null, sourceBLiteral = 2, destTag = tag)
+        RepairOutputType.DIV -> MathNode(id, MathOp.DIV, sourceATag = "AO_Pot_1", sourceALiteral = 0, sourceBTag = null, sourceBLiteral = 2, destTag = tag)
     }
 
     private fun rebuildEngine() {

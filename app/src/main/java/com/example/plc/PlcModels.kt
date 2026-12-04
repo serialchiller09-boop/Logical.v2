@@ -121,6 +121,25 @@ data class MovNode(
     override val tag: String get() = destTag
 }
 
+enum class MathOp(val mnemonic: String, val symbol: String) {
+    ADD("ADD", "+"),
+    SUB("SUB", "-"),
+    MUL("MUL", "×"),
+    DIV("DIV", "÷")
+}
+
+data class MathNode(
+    override val id: String,
+    val op: MathOp,
+    val sourceATag: String?,
+    val sourceALiteral: Int,
+    val sourceBTag: String?,
+    val sourceBLiteral: Int,
+    val destTag: String
+) : OutputInstruction {
+    override val tag: String get() = destTag
+}
+
 data class LadderRung(
     val index: Int,
     val comment: String,

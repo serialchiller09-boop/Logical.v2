@@ -12,10 +12,14 @@ import com.example.plc.LimNode
 import com.example.plc.MachineScenario
 import com.example.plc.MachineVisualMode
 import com.example.plc.MachineVisualizerMapper
+import com.example.plc.MathNode
+import com.example.plc.MathOp
 import com.example.plc.MovNode
 import com.example.plc.OteNode
 import com.example.plc.PlcSnapshot
 import com.example.plc.SandboxGoalCatalog
+import com.example.plc.SandboxSerializer
+import com.example.plc.SandboxWorkspaceSnapshot
 import com.example.plc.TechnicianRankCatalog
 import com.example.plc.TimerData
 import com.example.plc.TonNode
@@ -26,6 +30,8 @@ import com.example.ui.components.WaveformChannelExtractor
 import com.example.ui.components.WaveformChannelKind
 import com.example.ui.viewmodel.SandboxInputType
 import com.example.ui.viewmodel.SandboxOutputType
+import com.example.ui.viewmodel.SandboxTagDef
+import com.example.ui.viewmodel.SandboxTagKind
 import com.example.ui.viewmodel.SandboxViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -480,5 +486,107 @@ class UxHooksAndMapperTest {
         // Resetting scanCount clears prior run trace cleanly
         val resetHistory = WaveformChannelExtractor.appendSample(history, channels, initialSnap.copy(scanCount = 1L))
         assertEquals(1, resetHistory.size)
+    }
+
+    @Test
+    fun mathNodeAndParallelOutputsRoundTripThroughSerializerAndWaveformExtractor() {
+        val rungs = listOf(
+            LadderRung(
+                index = 0,
+                comment = "Scale & Drive Parallel Outputs",
+                inputs = listOf(XicNode("i1", "Aux_Switch")),
+                outputs = listOf(
+                    MathNode("m1", MathOp.MUL, "AO_Pot_1", 0, null, 2, "Scaled_PSI"),
+                    MathNode("m2", MathOp.ADD, "Scaled_PSI", 0, null, 10, "Line_PSI"),
+                    OteNode("o1", "LED_G1"),
+                    OteNode("o2", "LED_A1")
+                )
+            )
+        )
+        val workspace = SandboxWorkspaceSnapshot(
+            programTitle = "Math & Parallel",
+            tags = listOf(
+                SandboxTagDef("Aux_Switch", SandboxTagKind.SELECTOR),
+                SandboxTagDef("AO_Pot_1", SandboxTagKind.ANALOG_POT),
+                SandboxTagDef("Scaled_PSI", SandboxTagKind.INT_REG),
+                SandboxTagDef("Line_PSI", SandboxTagKind.INT_REG),
+                SandboxTagDef("LED_G1", SandboxTagKind.LED_GREEN),
+                SandboxTagDef("LED_A1", SandboxTagKind.LED_AMBER)
+            ),
+            rungs = rungs,
+            analogValues = mapOf("AO_Pot_1" to 50),
+            inputStates = mapOf("Aux_Switch" to true),
+            intValues = mapOf("Scaled_PSI" to 100, "Line_PSI" to 110)
+        )
+        val json = SandboxSerializer.encode(workspace)
+        val decodedSnapshot = SandboxSerializer.decode(json)!!
+        val decoded = decodedSnapshot.rungs
+        assertEquals(1, decoded.size)
+        assertEquals(4, decoded[0].outputs.size)
+        val decodedMul = decoded[0].outputs[0] as MathNode
+        assertEquals(MathOp.MUL, decodedMul.op)
+        assertEquals("AO_Pot_1", decodedMul.sourceATag)
+        assertEquals(2, decodedMul.sourceBLiteral)
+        assertEquals("Scaled_PSI", decodedMul.destTag)
+        val decodedAdd = decoded[0].outputs[1] as MathNode
+        assertEquals(MathOp.ADD, decodedAdd.op)
+        assertEquals(10, decodedAdd.sourceBLiteral)
+
+        val snap = PlcSnapshot(
+            scanCount = 1L,
+            boolTags = mapOf("Aux_Switch" to true, "LED_G1" to true, "LED_A1" to true),
+            intTags = mapOf("Scaled_PSI" to 100, "Line_PSI" to 110),
+            analogTags = mapOf("AO_Pot_1" to 50)
+        )
+        val channels = WaveformChannelExtractor.extractChannels(decoded, snap)
+        assertTrue(channels.any { it.key == "Scaled_PSI" && it.kind == WaveformChannelKind.NUMERIC_REG })
+        assertTrue(channels.any { it.key == "Line_PSI" && it.kind == WaveformChannelKind.NUMERIC_REG })
+        assertTrue(channels.any { it.key == "LED_G1" && it.kind == WaveformChannelKind.OUTPUT_BIT })
+        assertTrue(channels.any { it.key == "LED_A1" && it.kind == WaveformChannelKind.OUTPUT_BIT })
+    }
+
+    @Test
+    fun guidedMathScalingMissionAwardsXpForMulAndParallelOutputBranches() {
+        val vm = SandboxViewModel()
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+
+        vm.startGuidedMission("gm_math_scaling")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+
+        // Rung 0: XIC(Aux_Switch) -> MUL(AO_Pot_1 * 2 -> Scaled_Val)
+        vm.addInputElement(0, SandboxInputType.XIC, "Aux_Switch")
+        val mulHint = vm.uiState.value.missionEvaluation?.nextHint
+        assertEquals("MUL", mulHint?.recommendedOutputMnemonic)
+        assertEquals("Scaled_Val", mulHint?.recommendedTag)
+        vm.addOutputElement(
+            rungIndex = 0,
+            outputType = SandboxOutputType.MUL,
+            tagName = "Scaled_Val",
+            presetValue = 0L,
+            movSourceTag = "AO_Pot_1",
+            mathSourceBTag = null,
+            mathSourceBLiteral = 2
+        )
+        vm.setIoState("Aux_Switch", true)
+        vm.setAnalogValue("AO_Pot_1", 50)
+        vm.stepSingleScan()
+        assertEquals(100, vm.uiState.value.plcSnapshot.intTags["Scaled_Val"])
+        assertEquals(30, vm.uiState.value.sessionBonusXp)
+
+        // Rung 1: GRT(Scaled_Val > 80) -> parallel outputs OTE(LED_G1) + OTE(LED_A1)
+        vm.addRung()
+        vm.addInputElement(1, SandboxInputType.GRT, "Scaled_Val", compareThreshold = 80)
+        vm.addOutputElement(1, SandboxOutputType.OTE, "LED_G1")
+        val parHint = vm.uiState.value.missionEvaluation?.nextHint
+        assertEquals("OTE", parHint?.recommendedOutputMnemonic)
+        assertEquals("LED_A1", parHint?.recommendedTag)
+        vm.addOutputElement(1, SandboxOutputType.OTE, "LED_A1")
+
+        vm.stepSingleScan()
+        assertTrue(vm.uiState.value.plcSnapshot.boolTags["LED_G1"] == true)
+        assertTrue(vm.uiState.value.plcSnapshot.boolTags["LED_A1"] == true)
+        assertTrue(vm.uiState.value.missionEvaluation?.isMissionComplete == true)
+        assertEquals(90, vm.uiState.value.sessionBonusXp)
+        assertNull(vm.uiState.value.missionEvaluation?.nextHint)
     }
 }

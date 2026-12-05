@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,12 +26,15 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -42,8 +46,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,12 +60,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.curriculum.CertificationCatalog
 import com.example.data.curriculum.LessonNode
 import com.example.data.curriculum.Pathway
 import com.example.data.curriculum.PathwayTheme
 import com.example.data.curriculum.TroubleshootingCatalog
 import com.example.data.local.NodeProgressEntity
 import com.example.plc.TechnicianRankCatalog
+import com.example.ui.components.summarizeForScan
 import com.example.ui.theme.BorderSlate
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.GunmetalSurface
@@ -80,12 +90,17 @@ fun PathwayScreen(
     onOpenLesson: (String) -> Unit,
     onOpenMemoryTab: () -> Unit,
     onOpenTroubleshooting: () -> Unit,
+    onOpenCertification: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val solvedChallenges = uiState.challengeProgress.values.count { it.isSolved }
     val totalChallenges = TroubleshootingCatalog.challenges.size
+    val passedExamsCount = remember(uiState.examAttempts) {
+        uiState.examAttempts.filter { it.passed }.map { it.examId }.distinct().size
+    }
+    val totalExamsCount = CertificationCatalog.exams.size
 
     val nextMissionNode = remember(uiState.pathways, uiState.nodeProgress) {
         uiState.pathways.asSequence().flatMap { pathway ->
@@ -96,6 +111,18 @@ fun PathwayScreen(
                 Triple(node, unlocked, completed)
             }.asSequence()
         }.firstOrNull { (_, unlocked, completed) -> unlocked && !completed }?.first
+    }
+
+    val activePathwayId = remember(nextMissionNode, uiState.pathways) {
+        nextMissionNode?.pathwayId ?: uiState.pathways.firstOrNull()?.id
+    }
+    var expandedPathwayIds by remember {
+        mutableStateOf(listOfNotNull(activePathwayId).toSet())
+    }
+    LaunchedEffect(activePathwayId) {
+        if (activePathwayId != null && activePathwayId !in expandedPathwayIds) {
+            expandedPathwayIds = expandedPathwayIds + activePathwayId
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -131,13 +158,29 @@ fun PathwayScreen(
                         onOpenTroubleshooting = onOpenTroubleshooting,
                         onOpenMemory = onOpenMemoryTab
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    CertificationBannerRow(
+                        passedCount = passedExamsCount,
+                        totalCount = totalExamsCount,
+                        onOpenCertification = onOpenCertification
+                    )
                 }
             }
 
             items(uiState.pathways, key = { it.id }) { pathway ->
+                val isExpanded = pathway.id in expandedPathwayIds
                 PathwaySectionCard(
                     pathway = pathway,
                     nodeProgress = uiState.nodeProgress,
+                    isExpanded = isExpanded,
+                    activeNodeId = nextMissionNode?.id,
+                    onToggleExpand = {
+                        expandedPathwayIds = if (isExpanded) {
+                            expandedPathwayIds - pathway.id
+                        } else {
+                            expandedPathwayIds + pathway.id
+                        }
+                    },
                     onNodeClick = { node, unlocked ->
                         if (unlocked) {
                             onOpenLesson(node.id)
@@ -145,7 +188,7 @@ fun PathwayScreen(
                             scope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
                                 snackbarHostState.showSnackbar(
-                                    "Complete the previous module to unlock ${node.title}"
+                                    "Finish the previous lesson to unlock ${node.title}"
                                 )
                             }
                         }
@@ -325,9 +368,9 @@ private fun NextShiftMissionHeroCard(
         else -> "Keep Skills Sharp in 60s Drills"
     }
     val summary = when {
-        nextNode != null -> nextNode.summary
-        !allFaultsSolved -> "Every core lesson is complete. Jump into the Fault-Finding Lab to repair live machine bugs."
-        else -> "You cleared all lessons and faults. Run a quick drill or experiment in the Sandbox."
+        nextNode != null -> summarizeForScan(nextNode.summary, 78)
+        !allFaultsSolved -> "Core lessons done — jump into Fault Lab."
+        else -> "All clear! Run a 60s drill or build in Sandbox."
     }
     val ctaText = when {
         nextNode != null -> "Start Mission (${nextNode.durationMinutes} min)"
@@ -344,7 +387,7 @@ private fun NextShiftMissionHeroCard(
             .testTag("hero_next_mission_card")
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier.padding(12.dp)
         ) {
             Surface(
@@ -371,7 +414,7 @@ private fun NextShiftMissionHeroCard(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
                 color = SteelMuted,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
@@ -518,9 +561,73 @@ private fun QuickModesActionRow(
 }
 
 @Composable
+private fun CertificationBannerRow(
+    passedCount: Int,
+    totalCount: Int,
+    onOpenCertification: () -> Unit
+) {
+    val allPassed = totalCount > 0 && passedCount >= totalCount
+    val accent = if (allPassed) LogixGreen else IndustrialCyan
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = GunmetalSurface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onOpenCertification)
+            .testTag("banner_certification_button")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(30.dp)
+                    .background(accent.copy(alpha = 0.16f), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.WorkspacePremium,
+                    contentDescription = "Technician Certification Exams",
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Certification Exams",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = OffWhiteText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$passedCount/$totalCount Certified • Timed MCQ & Repair",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    maxLines = 1
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = accent
+            )
+        }
+    }
+}
+
+@Composable
 private fun PathwaySectionCard(
     pathway: Pathway,
     nodeProgress: Map<String, NodeProgressEntity>,
+    isExpanded: Boolean,
+    activeNodeId: String?,
+    onToggleExpand: () -> Unit,
     onNodeClick: (LessonNode, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -530,16 +637,27 @@ private fun PathwaySectionCard(
         PathwayTheme.AMBER -> PanelAmber
     }
     val completedInPath = pathway.nodes.count { nodeProgress[it.id]?.isCompleted == true }
+    val pathRatio = if (pathway.nodes.isEmpty()) 0f else completedInPath.toFloat() / pathway.nodes.size.toFloat()
+    val hasActiveNode = activeNodeId != null && pathway.nodes.any { it.id == activeNodeId }
 
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = GunmetalSurface,
-        border = BorderStroke(1.dp, BorderSlate)
+        border = BorderStroke(
+            1.dp,
+            if (hasActiveNode) accent.copy(alpha = 0.65f) else BorderSlate
+        )
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleExpand)
+                    .padding(vertical = 2.dp)
+                    .testTag("pathway_header_${pathway.id}"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -559,62 +677,89 @@ private fun PathwaySectionCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = pathway.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = OffWhiteText
-                        )
-                        Text(
-                            text = pathway.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelMuted,
+                            color = OffWhiteText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (isExpanded) {
+                            Text(
+                                text = summarizeForScan(pathway.subtitle, 64),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SteelMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            LinearProgressIndicator(
+                                progress = { pathRatio },
+                                color = if (completedInPath == pathway.nodes.size) LogixGreen else accent,
+                                trackColor = RecessedRail,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.78f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = accent.copy(alpha = 0.14f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = "$completedInPath/${pathway.nodes.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = accent.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = "$completedInPath/${pathway.nodes.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (isExpanded) "Collapse pathway" else "Expand pathway",
+                        tint = SteelMuted,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            AnimatedVisibility(visible = isExpanded) {
+                Column(modifier = Modifier.padding(top = 10.dp)) {
+                    pathway.nodes.forEachIndexed { index, node ->
+                        val progress = nodeProgress[node.id]
+                        val isUnlocked = progress?.isUnlocked ?: (pathway.order == 1 && index == 0)
+                        val isCompleted = progress?.isCompleted ?: false
 
-            Column {
-                pathway.nodes.forEachIndexed { index, node ->
-                    val progress = nodeProgress[node.id]
-                    val isUnlocked = progress?.isUnlocked ?: (pathway.order == 1 && index == 0)
-                    val isCompleted = progress?.isCompleted ?: false
-
-                    PathwayNodeRow(
-                        node = node,
-                        accent = accent,
-                        isUnlocked = isUnlocked,
-                        isCompleted = isCompleted,
-                        onClick = { onNodeClick(node, isUnlocked) }
-                    )
-
-                    if (index < pathway.nodes.lastIndex) {
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 33.dp)
-                                .width(2.dp)
-                                .height(10.dp)
-                                .background(
-                                    if (isCompleted) LogixGreen.copy(alpha = 0.65f)
-                                    else BorderSlate.copy(alpha = 0.65f)
-                                )
+                        PathwayNodeRow(
+                            node = node,
+                            accent = accent,
+                            isUnlocked = isUnlocked,
+                            isCompleted = isCompleted,
+                            isActiveMission = node.id == activeNodeId,
+                            onClick = { onNodeClick(node, isUnlocked) }
                         )
+
+                        if (index < pathway.nodes.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 33.dp)
+                                    .width(2.dp)
+                                    .height(8.dp)
+                                    .background(
+                                        if (isCompleted) LogixGreen.copy(alpha = 0.65f)
+                                        else BorderSlate.copy(alpha = 0.65f)
+                                    )
+                            )
+                        }
                     }
                 }
             }
@@ -628,6 +773,7 @@ private fun PathwayNodeRow(
     accent: Color,
     isUnlocked: Boolean,
     isCompleted: Boolean,
+    isActiveMission: Boolean,
     onClick: () -> Unit
 ) {
     val bgColor = when {
@@ -637,14 +783,15 @@ private fun PathwayNodeRow(
     }
     val borderColor = when {
         isCompleted -> LogixGreen.copy(alpha = 0.65f)
-        isUnlocked -> accent.copy(alpha = 0.65f)
+        isActiveMission -> accent
+        isUnlocked -> accent.copy(alpha = 0.55f)
         else -> BorderSlate.copy(alpha = 0.5f)
     }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(if (isActiveMission) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
@@ -701,13 +848,15 @@ private fun PathwayNodeRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = node.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SteelMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (isUnlocked) {
+                    Text(
+                        text = summarizeForScan(node.summary, 66),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SteelMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Spacer(modifier = Modifier.height(3.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

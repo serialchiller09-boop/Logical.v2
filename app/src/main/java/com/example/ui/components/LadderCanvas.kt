@@ -53,28 +53,43 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.plc.BslNode
 import com.example.plc.CounterData
 import com.example.plc.CtdNode
 import com.example.plc.CtuNode
 import com.example.plc.EquNode
+import com.example.plc.FflNode
+import com.example.plc.FfuNode
+import com.example.plc.FifoData
 import com.example.plc.GrtNode
+import com.example.plc.JmpNode
+import com.example.plc.JsrNode
 import com.example.plc.LadderNode
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LadderValidationIssue
+import com.example.plc.LblNode
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MathNode
 import com.example.plc.MovNode
+import com.example.plc.OnsNode
+import com.example.plc.OsfNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
 import com.example.plc.OtuNode
 import com.example.plc.OutputInstruction
 import com.example.plc.ParallelBranchNode
+import com.example.plc.PidData
+import com.example.plc.PidNode
 import com.example.plc.PlcSnapshot
 import com.example.plc.ResNode
 import com.example.plc.RtoNode
+import com.example.plc.SbrNode
+import com.example.plc.SequencerData
+import com.example.plc.ShiftRegisterData
+import com.example.plc.SqoNode
 import com.example.plc.TimerData
 import com.example.plc.TofNode
 import com.example.plc.TonNode
@@ -104,12 +119,26 @@ fun LadderCanvasCard(
     program: LadderProgram,
     snapshot: PlcSnapshot,
     modifier: Modifier = Modifier,
+    routineId: String = LadderProgram.MAIN_ROUTINE_ID,
+    highlightedRungIndex: Int? = null,
     selectedRungIndex: Int? = null,
     onSelectRung: ((Int) -> Unit)? = null,
     onNodeClick: ((Int, LadderNode) -> Unit)? = null,
     isDropTargetActive: Boolean = false,
     validationIssues: List<LadderValidationIssue> = emptyList()
 ) {
+    val activeRoutine = program.allRoutines().firstOrNull { it.id == routineId }
+    val displayRungs = activeRoutine?.rungs ?: program.rungs
+    val routineEnergizedNodes = if (routineId == LadderProgram.MAIN_ROUTINE_ID) {
+        snapshot.energizedNodeIds
+    } else {
+        snapshot.energizedSubroutineNodes[routineId].orEmpty()
+    }
+    val routineEnergizedRungs = if (routineId == LadderProgram.MAIN_ROUTINE_ID) {
+        snapshot.energizedRungIndices
+    } else {
+        snapshot.energizedSubroutineRungs[routineId].orEmpty()
+    }
 
     val hasErrorIssue = validationIssues.any { it.severity == ValidationSeverity.ERROR }
     val issueSignature = remember(validationIssues) {
@@ -145,7 +174,11 @@ fun LadderCanvasCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = program.title,
+                    text = if (routineId == LadderProgram.MAIN_ROUTINE_ID) {
+                        program.title
+                    } else {
+                        "${program.title} • ${activeRoutine?.name ?: routineId}"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = OffWhiteText,
                     maxLines = 1,
@@ -233,13 +266,18 @@ fun LadderCanvasCard(
                                 )
                             }
 
-                            program.rungs.forEach { rung ->
-                                val rungIssues = validationIssues.filter { rung.index in it.rungIndices }
+                            displayRungs.forEach { rung ->
+                                val rungIssues = validationIssues.filter {
+                                    rung.index in it.rungIndices
+                                }
                                 RungRow(
                                     rung = rung,
                                     snapshot = snapshot,
+                                    energizedNodeIds = routineEnergizedNodes,
+                                    energizedRungIndices = routineEnergizedRungs,
                                     maxCommentWidth = maxCommentWidth,
                                     isSelected = selectedRungIndex == rung.index,
+                                    isHighlighted = highlightedRungIndex == rung.index,
                                     rungIssues = rungIssues,
                                     onSelect = onSelectRung?.let { cb -> { cb(rung.index) } },
                                     onNodeClick = onNodeClick?.let { cb -> { node -> cb(rung.index, node) } }
@@ -319,13 +357,16 @@ private fun PowerLegendDot(
 private fun RungRow(
     rung: LadderRung,
     snapshot: PlcSnapshot,
+    energizedNodeIds: Set<String>,
+    energizedRungIndices: Set<Int>,
     maxCommentWidth: Dp,
     isSelected: Boolean,
+    isHighlighted: Boolean = false,
     rungIssues: List<LadderValidationIssue> = emptyList(),
     onSelect: (() -> Unit)?,
     onNodeClick: ((LadderNode) -> Unit)? = null
 ) {
-    val rungTrue = rung.index in snapshot.energizedRungIndices
+    val rungTrue = rung.index in energizedRungIndices
     val hasRungError = rungIssues.any { it.severity == ValidationSeverity.ERROR }
     val hasRungWarning = rungIssues.isNotEmpty()
     val railColor by animateColorAsState(
@@ -339,6 +380,9 @@ private fun RungRow(
         .clip(RoundedCornerShape(10.dp))
         .then(
             when {
+                isHighlighted -> Modifier
+                    .background(PanelAmberDim.copy(alpha = 0.28f))
+                    .border(2.dp, PanelAmber, RoundedCornerShape(10.dp))
                 hasRungError -> Modifier
                     .background(FaultRedDim.copy(alpha = 0.22f))
                     .border(
@@ -368,7 +412,7 @@ private fun RungRow(
                 Modifier
             }
         )
-        .padding(horizontal = if (isSelected || hasRungWarning || onSelect != null) 6.dp else 0.dp, vertical = 4.dp)
+        .padding(horizontal = if (isSelected || isHighlighted || hasRungWarning || onSelect != null) 6.dp else 0.dp, vertical = 4.dp)
 
     Column(modifier = rowModifier) {
         Row(
@@ -466,9 +510,10 @@ private fun RungRow(
                     node = node,
                     incomingPower = incomingPower,
                     snapshot = snapshot,
+                    energizedNodeIds = energizedNodeIds,
                     onNodeClick = onNodeClick
                 )
-                val nodeEnergized = node.id in snapshot.energizedNodeIds
+                val nodeEnergized = node.id in energizedNodeIds
                 incomingPower = nodeEnergized
                 if (idx < rung.inputs.lastIndex) {
                     WireSegment(
@@ -532,6 +577,7 @@ private fun LadderNodeView(
     node: LadderNode,
     incomingPower: Boolean,
     snapshot: PlcSnapshot,
+    energizedNodeIds: Set<String>,
     onNodeClick: ((LadderNode) -> Unit)? = null
 ) {
     val tapModifier = if (onNodeClick != null) {
@@ -549,7 +595,7 @@ private fun LadderNodeView(
             mnemonic = "XIC",
             isClosedSymbol = true,
             incomingPower = incomingPower,
-            isEnergized = node.id in snapshot.energizedNodeIds,
+            isEnergized = node.id in energizedNodeIds,
             instructionTrue = node.id in snapshot.trueInstructionIds,
             tagValue = readSnapshotTag(snapshot, node.tag),
             isForced = node.tag in snapshot.forcedBoolTags,
@@ -560,20 +606,43 @@ private fun LadderNodeView(
             mnemonic = "XIO",
             isClosedSymbol = false,
             incomingPower = incomingPower,
-            isEnergized = node.id in snapshot.energizedNodeIds,
+            isEnergized = node.id in energizedNodeIds,
             instructionTrue = node.id in snapshot.trueInstructionIds,
             tagValue = readSnapshotTag(snapshot, node.tag),
             isForced = node.tag in snapshot.forcedBoolTags,
             modifier = tapModifier
         )
         is OsrNode -> OneShotSymbolView(
-            storageTag = node.storageTag,
-            outputBitTag = node.outputBitTag,
+            mnemonicBadge = "[OSR ↑]",
+            topLabel = node.outputBitTag,
+            footerLabel = "SB:${node.storageTag}",
             incomingPower = incomingPower,
-            isEnergized = node.id in snapshot.energizedNodeIds,
+            isEnergized = node.id in energizedNodeIds,
             instructionTrue = node.id in snapshot.trueInstructionIds,
             outputBitValue = snapshot.boolTags[node.outputBitTag] ?: false,
             isForced = node.outputBitTag in snapshot.forcedBoolTags || node.storageTag in snapshot.forcedBoolTags,
+            modifier = tapModifier
+        )
+        is OsfNode -> OneShotSymbolView(
+            mnemonicBadge = "[OSF ↓]",
+            topLabel = node.outputBitTag,
+            footerLabel = "SB:${node.storageTag}",
+            incomingPower = incomingPower,
+            isEnergized = node.id in energizedNodeIds,
+            instructionTrue = node.id in snapshot.trueInstructionIds,
+            outputBitValue = snapshot.boolTags[node.outputBitTag] ?: false,
+            isForced = node.outputBitTag in snapshot.forcedBoolTags || node.storageTag in snapshot.forcedBoolTags,
+            modifier = tapModifier
+        )
+        is OnsNode -> OneShotSymbolView(
+            mnemonicBadge = "[ONS ↑]",
+            topLabel = node.tag,
+            footerLabel = "ONE-SHOT",
+            incomingPower = incomingPower,
+            isEnergized = node.id in energizedNodeIds,
+            instructionTrue = node.id in snapshot.trueInstructionIds,
+            outputBitValue = snapshot.boolTags[node.tag] ?: false,
+            isForced = node.tag in snapshot.forcedBoolTags,
             modifier = tapModifier
         )
         is GrtNode -> {
@@ -585,7 +654,7 @@ private fun LadderNodeView(
                 threshold = node.threshold,
                 actualValue = readNumericSnapshotTag(snapshot, node.tag),
                 unitSuffix = if (isPct) "%" else "",
-                isEnergized = node.id in snapshot.energizedNodeIds,
+                isEnergized = node.id in energizedNodeIds,
                 instructionTrue = node.id in snapshot.trueInstructionIds,
                 modifier = tapModifier
             )
@@ -599,7 +668,7 @@ private fun LadderNodeView(
                 threshold = node.threshold,
                 actualValue = readNumericSnapshotTag(snapshot, node.tag),
                 unitSuffix = if (isPct) "%" else "",
-                isEnergized = node.id in snapshot.energizedNodeIds,
+                isEnergized = node.id in energizedNodeIds,
                 instructionTrue = node.id in snapshot.trueInstructionIds,
                 modifier = tapModifier
             )
@@ -613,7 +682,7 @@ private fun LadderNodeView(
                 threshold = node.compareValue,
                 actualValue = readNumericSnapshotTag(snapshot, node.tag),
                 unitSuffix = if (isPct) "%" else "",
-                isEnergized = node.id in snapshot.energizedNodeIds,
+                isEnergized = node.id in energizedNodeIds,
                 instructionTrue = node.id in snapshot.trueInstructionIds,
                 modifier = tapModifier
             )
@@ -626,7 +695,7 @@ private fun LadderNodeView(
                 highLimit = node.highLimit,
                 actualValue = readNumericSnapshotTag(snapshot, node.tag),
                 unitSuffix = if (isPct) "%" else "",
-                isEnergized = node.id in snapshot.energizedNodeIds,
+                isEnergized = node.id in energizedNodeIds,
                 instructionTrue = node.id in snapshot.trueInstructionIds,
                 modifier = tapModifier
             )
@@ -636,12 +705,13 @@ private fun LadderNodeView(
             branchNode = node,
             incomingPower = incomingPower,
             snapshot = snapshot,
+            energizedNodeIds = energizedNodeIds,
             onNodeClick = onNodeClick
         )
         is OutputInstruction -> OutputInstructionView(
             rungIndex = rungIndex,
             output = node,
-            isRungTrue = node.id in snapshot.energizedNodeIds,
+            isRungTrue = node.id in energizedNodeIds,
             snapshot = snapshot,
             onNodeClick = onNodeClick
         )
@@ -829,8 +899,9 @@ private fun ContactSymbolView(
 
 @Composable
 private fun OneShotSymbolView(
-    storageTag: String,
-    outputBitTag: String,
+    mnemonicBadge: String,
+    topLabel: String,
+    footerLabel: String,
     incomingPower: Boolean,
     isEnergized: Boolean,
     instructionTrue: Boolean,
@@ -839,16 +910,6 @@ private fun OneShotSymbolView(
     modifier: Modifier = Modifier
 ) {
     val active = isEnergized || outputBitValue
-    val leftWireColor by animateColorAsState(
-        targetValue = if (incomingPower) LogixGreen else InactiveWire,
-        animationSpec = tween(120),
-        label = "osrLeftWire"
-    )
-    val rightWireColor by animateColorAsState(
-        targetValue = if (isEnergized) LogixGreen else InactiveWire,
-        animationSpec = tween(120),
-        label = "osrRightWire"
-    )
     val boxBorderColor by animateColorAsState(
         targetValue = when {
             isForced -> PanelAmber
@@ -874,7 +935,7 @@ private fun OneShotSymbolView(
                 .padding(horizontal = 4.dp)
         ) {
             Text(
-                text = outputBitTag,
+                text = topLabel,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = if (active) LogixGreen else OffWhiteText,
                 maxLines = 1,
@@ -903,7 +964,7 @@ private fun OneShotSymbolView(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "[OSR ↑]",
+                        text = mnemonicBadge,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
@@ -928,7 +989,7 @@ private fun OneShotSymbolView(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "SB:$storageTag",
+                    text = footerLabel,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                     color = SteelMuted,
                     maxLines = 1
@@ -966,6 +1027,7 @@ private fun ParallelBranchView(
     branchNode: ParallelBranchNode,
     incomingPower: Boolean,
     snapshot: PlcSnapshot,
+    energizedNodeIds: Set<String>,
     onNodeClick: ((LadderNode) -> Unit)? = null
 ) {
     val branchSpacing = 8.dp
@@ -976,7 +1038,7 @@ private fun ParallelBranchView(
     }
 
     val branchOutputs = branchNode.branches.map { branch ->
-        incomingPower && branch.isNotEmpty() && (branch.last().id in snapshot.energizedNodeIds)
+        incomingPower && branch.isNotEmpty() && (branch.last().id in energizedNodeIds)
     }
     val lowestEnergizedLowerIdx = branchOutputs.indices
         .filter { idx -> idx >= 1 && branchOutputs[idx] }
@@ -1083,9 +1145,10 @@ private fun ParallelBranchView(
                         node = node,
                         incomingPower = branchPower,
                         snapshot = snapshot,
+                        energizedNodeIds = energizedNodeIds,
                         onNodeClick = onNodeClick
                     )
-                    val nodeOut = node.id in snapshot.energizedNodeIds
+                    val nodeOut = node.id in energizedNodeIds
                     branchPower = nodeOut
                     if (idx < branch.lastIndex) {
                         WireSegment(
@@ -1223,6 +1286,72 @@ private fun OutputInstructionView(
                 modifier = tapModifier
             )
         }
+        is JsrNode -> FlowControlBlockView(
+            mnemonic = "JSR",
+            primaryLabel = output.targetRoutineName,
+            secondaryLabel = "Call Subroutine",
+            isRungTrue = isRungTrue,
+            accentColor = IndustrialCyan,
+            modifier = tapModifier
+        )
+        is SbrNode -> FlowControlBlockView(
+            mnemonic = "SBR",
+            primaryLabel = output.routineName,
+            secondaryLabel = "Routine Entry",
+            isRungTrue = isRungTrue,
+            accentColor = LogixGreen,
+            modifier = tapModifier
+        )
+        is LblNode -> FlowControlBlockView(
+            mnemonic = "LBL",
+            primaryLabel = output.labelName,
+            secondaryLabel = "Jump Target",
+            isRungTrue = isRungTrue,
+            accentColor = IndustrialCyan,
+            modifier = tapModifier
+        )
+        is JmpNode -> FlowControlBlockView(
+            mnemonic = "JMP",
+            primaryLabel = output.targetLabel,
+            secondaryLabel = "Jump to Label",
+            isRungTrue = isRungTrue,
+            accentColor = PanelAmber,
+            modifier = tapModifier
+        )
+        is BslNode -> BslBlockView(
+            node = output,
+            data = snapshot.shiftRegisters[output.arrayTag] ?: ShiftRegisterData(length = output.length),
+            isRungTrue = isRungTrue,
+            modifier = tapModifier
+        )
+        is SqoNode -> SqoBlockView(
+            node = output,
+            data = snapshot.sequencers[output.sequencerTag] ?: SequencerData(length = output.steps.size, mask = output.mask, steps = output.steps),
+            isRungTrue = isRungTrue,
+            modifier = tapModifier
+        )
+        is FflNode -> FifoBlockView(
+            mnemonic = "FFL",
+            fifoTag = output.fifoTag,
+            endpointTag = "SRC: ${output.sourceTag}",
+            data = snapshot.fifos[output.fifoTag] ?: FifoData(capacity = output.capacity),
+            isRungTrue = isRungTrue,
+            modifier = tapModifier
+        )
+        is FfuNode -> FifoBlockView(
+            mnemonic = "FFU",
+            fifoTag = output.fifoTag,
+            endpointTag = "DST: ${output.destTag}",
+            data = snapshot.fifos[output.fifoTag] ?: FifoData(capacity = output.capacity),
+            isRungTrue = isRungTrue,
+            modifier = tapModifier
+        )
+        is PidNode -> PidBlockView(
+            node = output,
+            data = snapshot.pidLoops[output.loopTag] ?: PidData(kp = output.kp, ki = output.ki, kd = output.kd),
+            isRungTrue = isRungTrue,
+            modifier = tapModifier
+        )
     }
 }
 
@@ -1890,6 +2019,287 @@ private fun MathBlockView(
 }
 
 @Composable
+private fun FlowControlBlockView(
+    mnemonic: String,
+    primaryLabel: String,
+    secondaryLabel: String,
+    isRungTrue: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (isRungTrue) LogixGreen else accentColor.copy(alpha = 0.65f)
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (isRungTrue) LogixGreenDim else ElevatedCard,
+        border = BorderStroke(1.5.dp, borderColor),
+        modifier = modifier.width(142.dp)
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = mnemonic,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (isRungTrue) LogixGreen else accentColor
+                )
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = if (isRungTrue) LogixGreen.copy(alpha = 0.2f) else RecessedRail
+                ) {
+                    Text(
+                        text = if (isRungTrue) "EXEC" else "IDLE",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                        color = if (isRungTrue) LogixGreen else SteelMuted,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = primaryLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = OffWhiteText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = secondaryLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = SteelMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun BslBlockView(
+    node: BslNode,
+    data: ShiftRegisterData,
+    isRungTrue: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (isRungTrue) LogixGreen else IndustrialCyan.copy(alpha = 0.6f)
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (isRungTrue) LogixGreenDim else ElevatedCard,
+        border = BorderStroke(1.5.dp, borderColor),
+        modifier = modifier.width(170.dp)
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "BSL (${data.length})",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (isRungTrue) LogixGreen else IndustrialCyan
+                )
+                Text(
+                    text = "UL:${if (data.unloadedBit) 1 else 0}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                    color = if (data.unloadedBit) PanelAmber else SteelMuted
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "${node.arrayTag} ← ${node.bitTag}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = OffWhiteText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                data.bits.take(8).forEach { set ->
+                    Box(
+                        modifier = Modifier
+                            .size(11.dp)
+                            .background(
+                                color = if (set) LogixGreen else RecessedRail,
+                                shape = RoundedCornerShape(2.dp)
+                            )
+                            .border(
+                                width = 0.75.dp,
+                                color = if (set) LogixGreen else BorderSlate,
+                                shape = RoundedCornerShape(2.dp)
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SqoBlockView(
+    node: SqoNode,
+    data: SequencerData,
+    isRungTrue: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = when {
+        data.dn -> LogixGreen
+        isRungTrue -> IndustrialCyan
+        else -> BorderSlate
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (isRungTrue) LogixGreenDim else ElevatedCard,
+        border = BorderStroke(1.5.dp, borderColor),
+        modifier = modifier.width(168.dp)
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "SQO",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = IndustrialCyan
+                )
+                Text(
+                    text = "POS ${data.pos}/${data.length}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = if (data.dn) LogixGreen else PanelAmber
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "${node.sequencerTag} → ${node.destTag}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = OffWhiteText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "OUT: ${data.currentWord} (M:0x${node.mask.toString(16).uppercase()})",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = SteelMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun FifoBlockView(
+    mnemonic: String,
+    fifoTag: String,
+    endpointTag: String,
+    data: FifoData,
+    isRungTrue: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = when {
+        data.dn -> PanelAmber
+        isRungTrue -> LogixGreen
+        else -> BorderSlate
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (isRungTrue) LogixGreenDim else ElevatedCard,
+        border = BorderStroke(1.5.dp, borderColor),
+        modifier = modifier.width(164.dp)
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = mnemonic,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (mnemonic == "FFL") IndustrialCyan else PanelAmber
+                )
+                Text(
+                    text = "Q ${data.items.size}/${data.capacity}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = OffWhiteText
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "$fifoTag • $endpointTag",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = OffWhiteText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (data.items.isEmpty()) "EM=1 • Empty" else "[${data.items.take(4).joinToString(",")}]",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = if (data.items.isEmpty()) SteelMuted else LogixGreen,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PidBlockView(
+    node: PidNode,
+    data: PidData,
+    isRungTrue: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (isRungTrue) LogixGreen else IndustrialCyan.copy(alpha = 0.65f)
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (isRungTrue) LogixGreenDim else ElevatedCard,
+        border = BorderStroke(1.5.dp, borderColor),
+        modifier = modifier.width(174.dp)
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "PID • ${node.loopTag}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isRungTrue) LogixGreen else IndustrialCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "CV ${data.cv.toInt()}%",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = PanelAmber
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "PV:${data.pv.toInt()}  SP:${data.sp.toInt()}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = OffWhiteText,
+                maxLines = 1
+            )
+            Text(
+                text = "Kp:${"%.1f".format(data.kp)} Ki:${"%.2f".format(data.ki)} Kd:${"%.2f".format(data.kd)}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = SteelMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun WireSegment(
     isEnergized: Boolean,
     modifier: Modifier = Modifier,
@@ -1947,6 +2357,21 @@ private fun readSnapshotTag(snapshot: PlcSnapshot, tag: String): Boolean {
                 else -> false
             }
         }
+        snapshot.shiftRegisters[base]?.let { sr ->
+            if (member == "UL") return sr.unloadedBit
+            val bitIdx = member.toIntOrNull()
+            if (bitIdx != null) return sr.bits.getOrElse(bitIdx) { false }
+        }
+        snapshot.sequencers[base]?.let { sq ->
+            if (member == "DN") return sq.dn
+        }
+        snapshot.fifos[base]?.let { q ->
+            return when (member) {
+                "EM" -> q.em
+                "DN" -> q.dn
+                else -> false
+            }
+        }
     }
     return snapshot.boolTags[tag] ?: false
 }
@@ -1965,6 +2390,30 @@ private fun readNumericSnapshotTag(snapshot: PlcSnapshot, tag: String): Int {
         } else if (member == "PRE") {
             snapshot.timers[base]?.let { return it.presetMs.toInt() }
             snapshot.counters[base]?.let { return it.preset }
+        }
+        snapshot.sequencers[base]?.let { sq ->
+            return when (member) {
+                "POS" -> sq.pos
+                "LEN" -> sq.length
+                "OUT" -> sq.currentWord
+                else -> 0
+            }
+        }
+        snapshot.fifos[base]?.let { q ->
+            return when (member) {
+                "POS", "LEN", "COUNT" -> q.items.size
+                "VAL", "OUT" -> q.lastUnloaded
+                else -> 0
+            }
+        }
+        snapshot.pidLoops[base]?.let { p ->
+            return when (member) {
+                "PV" -> p.pv.toInt()
+                "SP" -> p.sp.toInt()
+                "CV" -> p.cv.toInt()
+                "ERR" -> p.error.toInt()
+                else -> 0
+            }
         }
     }
     return snapshot.intTags[tag] ?: snapshot.analogTags[tag] ?: 0

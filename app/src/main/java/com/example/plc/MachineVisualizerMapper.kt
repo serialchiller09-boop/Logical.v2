@@ -9,7 +9,9 @@ enum class MachineScenario(val label: String, val subtitle: String) {
     BOTTLING_LINE("Bottling", "Fill nozzle & overflow alarm"),
     TRAFFIC_SIGNAL("Traffic", "Red / Amber / Green intersection"),
     PALLETIZER("Palletizer", "Counts crates onto pallet"),
-    TIMED_PRESS("Press", "Retentive press & charge bar")
+    TIMED_PRESS("Press", "Retentive press & charge bar"),
+    TANK_FILL("Tank PID", "Closed-loop level PV / SP / CV"),
+    CNC_STATION("CNC Mill", "Spindle, coolant & tool turret")
 }
 
 enum class MachineVisualMode {
@@ -18,7 +20,9 @@ enum class MachineVisualMode {
     BOTTLING_LINE,
     TRAFFIC_SIGNAL,
     TIMER_STATION,
-    PALLETIZER
+    PALLETIZER,
+    TANK_FILL,
+    CNC_STATION
 }
 
 data class MachineVisualState(
@@ -42,7 +46,13 @@ data class MachineVisualState(
     val trafficAmber: Boolean = false,
     val trafficRed: Boolean = true,
     val speedPercent: Int = 60,
-    val activeOutputTags: List<String> = emptyList()
+    val activeOutputTags: List<String> = emptyList(),
+    val processValue: Float = 0f,
+    val setpointValue: Float = 50f,
+    val controlOutput: Float = 0f,
+    val currentToolSlot: Int = 1,
+    val spindleRunning: Boolean = false,
+    val coolantActive: Boolean = false
 )
 
 object MachineVisualizerMapper {
@@ -127,12 +137,24 @@ object MachineVisualizerMapper {
         val primaryCounter = snapshot.counters.entries.firstOrNull()
         val primaryTimer = snapshot.timers.entries.firstOrNull()
 
-        val allKnownTags = (programTags + snapshot.boolTags.keys + snapshot.timers.keys + snapshot.counters.keys).distinct()
+        val allKnownTags = (
+            programTags +
+                snapshot.boolTags.keys +
+                snapshot.timers.keys +
+                snapshot.counters.keys +
+                snapshot.intTags.keys +
+                snapshot.pidLoops.keys
+            ).distinct()
 
         val resolvedScenario = if (scenario != MachineScenario.AUTO) {
             scenario
         } else {
-            detectScenario(allKnownTags, primaryCounter != null, primaryTimer != null)
+            detectScenario(
+                tags = allKnownTags,
+                hasCounter = primaryCounter != null,
+                hasTimer = primaryTimer != null,
+                hasPid = snapshot.pidLoops.isNotEmpty()
+            )
         }
 
         return when (resolvedScenario) {
@@ -181,6 +203,24 @@ object MachineVisualizerMapper {
                 analogSpeed = analogSpeed
             )
 
+            MachineScenario.TANK_FILL -> buildTankFillState(
+                snapshot = snapshot,
+                activeOutputs = activeOutputs,
+                hasFault = hasFault,
+                faultReason = faultReason,
+                eStopOpen = eStopOpen,
+                analogSpeed = analogSpeed
+            )
+
+            MachineScenario.CNC_STATION -> buildCncStationState(
+                snapshot = snapshot,
+                activeOutputs = activeOutputs,
+                hasFault = hasFault,
+                faultReason = faultReason,
+                eStopOpen = eStopOpen,
+                analogSpeed = analogSpeed
+            )
+
             MachineScenario.CONVEYOR, MachineScenario.AUTO -> buildConveyorState(
                 snapshot = snapshot,
                 programTags = programTags,
@@ -196,10 +236,13 @@ object MachineVisualizerMapper {
     private fun detectScenario(
         tags: List<String>,
         hasCounter: Boolean,
-        hasTimer: Boolean
+        hasTimer: Boolean,
+        hasPid: Boolean
     ): MachineScenario {
         val joined = tags.joinToString("|").lowercase(Locale.US)
         return when {
+            hasPid || "tank_" in joined || "pid_" in joined || "level_pv" in joined -> MachineScenario.TANK_FILL
+            "cnc" in joined || "spindle" in joined || "tool_cmd" in joined || "turret" in joined -> MachineScenario.CNC_STATION
             "bottle" in joined || "fill_" in joined || "valve" in joined -> MachineScenario.BOTTLING_LINE
             "traffic" in joined || "green_tmr" in joined || "intersection" in joined -> MachineScenario.TRAFFIC_SIGNAL
             "divert" in joined || "lane_b" in joined || "override_sw" in joined -> MachineScenario.SORTING_DIVERTER
@@ -465,6 +508,89 @@ object MachineVisualizerMapper {
             timerRetentive = tmr.isRetentive,
             speedPercent = analogSpeed.coerceIn(10, 100),
             activeOutputTags = activeOutputs.take(3)
+        )
+    }
+
+    private fun buildTankFillState(
+        snapshot: PlcSnapshot,
+        activeOutputs: List<String>,
+        hasFault: Boolean,
+        faultReason: String?,
+        eStopOpen: Boolean,
+        analogSpeed: Int
+    ): MachineVisualState {
+        val pid = snapshot.pidLoops.values.firstOrNull()
+        val pv = pid?.pv ?: (snapshot.intTags["Tank_Level_PV"] ?: snapshot.analogTags["Tank_Level_PV"] ?: 0).toFloat()
+        val sp = pid?.sp ?: (snapshot.analogTags["Tank_SP"] ?: snapshot.analogTags["AO_Pot_1"] ?: 60).toFloat()
+        val cv = pid?.cv ?: (snapshot.intTags["Valve_CV"] ?: if (activeOutputs.isNotEmpty()) 75 else 0).toFloat()
+        val valveOpen = cv > 2f || snapshot.boolTags["LED_G1"] == true || snapshot.boolTags["Fill_Valve"] == true
+        val atSetpoint = kotlin.math.abs(pv - sp) <= 3f && sp > 0f
+        val highAlarm = pv >= 92f || hasFault
+        val headline = when {
+            highAlarm && hasFault -> "Tank Alarm • ${faultReason ?: "High Level"}"
+            eStopOpen && !valveOpen -> "E-Stop Open • Valve Closed (PV ${pv.toInt()}%)"
+            atSetpoint -> "PID Locked • PV ${pv.toInt()}% ≈ SP ${sp.toInt()}% (CV ${cv.toInt()}%)"
+            valveOpen -> "Filling PV ${pv.toInt()}% → SP ${sp.toInt()}% (Valve ${cv.toInt()}%)"
+            else -> "Standby • PV ${pv.toInt()}% / SP ${sp.toInt()}%"
+        }
+        return MachineVisualState(
+            mode = MachineVisualMode.TANK_FILL,
+            scenarioUsed = MachineScenario.TANK_FILL,
+            machineTitle = "PID TANK FILL",
+            statusHeadline = headline,
+            isRunning = valveOpen && !hasFault,
+            isDone = atSetpoint,
+            hasFault = hasFault,
+            faultReason = faultReason,
+            progressFraction = (pv / 100f).coerceIn(0f, 1f),
+            speedPercent = cv.toInt().coerceIn(15, 100).takeIf { valveOpen } ?: analogSpeed.coerceIn(15, 100),
+            activeOutputTags = activeOutputs.take(3),
+            processValue = pv.coerceIn(0f, 100f),
+            setpointValue = sp.coerceIn(0f, 100f),
+            controlOutput = cv.coerceIn(0f, 100f)
+        )
+    }
+
+    private fun buildCncStationState(
+        snapshot: PlcSnapshot,
+        activeOutputs: List<String>,
+        hasFault: Boolean,
+        faultReason: String?,
+        eStopOpen: Boolean,
+        analogSpeed: Int
+    ): MachineVisualState {
+        val rawTool = snapshot.intTags["Tool_Cmd"]
+            ?: snapshot.sequencers.values.firstOrNull()?.currentWord
+            ?: 1
+        val toolSlot = rawTool.coerceIn(1, 8)
+        val spindle = snapshot.boolTags["Spindle_Run"] == true ||
+            snapshot.boolTags["LED_G1"] == true ||
+            snapshot.boolTags["Cycle_Active"] == true
+        val coolant = snapshot.boolTags["Coolant_On"] == true ||
+            snapshot.boolTags["LED_G2"] == true
+        val running = (spindle || coolant || activeOutputs.isNotEmpty()) && !hasFault
+        val headline = when {
+            hasFault -> "CNC Interlock Fault • ${faultReason ?: "Check Spindle/Guard"}"
+            eStopOpen && !spindle -> "Guard / E-Stop Open • Spindle Inhibited"
+            spindle && coolant -> "Machining Tool #$toolSlot • Spindle + Coolant ON"
+            spindle -> "Machining Tool #$toolSlot • Spindle Running"
+            else -> "Tool #$toolSlot Indexed • Press Start Cycle"
+        }
+        return MachineVisualState(
+            mode = MachineVisualMode.CNC_STATION,
+            scenarioUsed = MachineScenario.CNC_STATION,
+            machineTitle = "CNC MILL STATION",
+            statusHeadline = headline,
+            isRunning = running,
+            isDone = spindle && !hasFault,
+            hasFault = hasFault,
+            faultReason = faultReason,
+            progressFraction = (toolSlot / 8f).coerceIn(0f, 1f),
+            speedPercent = analogSpeed.coerceIn(25, 100),
+            activeOutputTags = activeOutputs.take(3),
+            currentToolSlot = toolSlot,
+            spindleRunning = spindle && !hasFault,
+            coolantActive = coolant && !hasFault
         )
     }
 }

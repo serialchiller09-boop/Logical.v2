@@ -7,42 +7,59 @@ import com.example.data.curriculum.KnowledgeTemplate
 import com.example.data.repository.ProgressRepository
 import com.example.data.repository.SandboxProgramRepository
 import com.example.data.repository.SavedProgramSummary
+import com.example.plc.BslNode
 import com.example.plc.CtdNode
 import com.example.plc.CtuNode
 import com.example.plc.EquNode
+import com.example.plc.FflNode
+import com.example.plc.FfuNode
 import com.example.plc.GrtNode
 import com.example.plc.GuidedMissionEvaluation
 import com.example.plc.GuidedSandboxMissionCatalog
 import com.example.plc.IoControlSpec
 import com.example.plc.IoControlType
+import com.example.plc.JmpNode
+import com.example.plc.JsrNode
 import com.example.plc.LadderLogicValidator
 import com.example.plc.LadderNode
 import com.example.plc.LadderPattern
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LadderValidationIssue
+import com.example.plc.LblNode
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MachineScenario
 import com.example.plc.MathNode
 import com.example.plc.MathOp
 import com.example.plc.MovNode
+import com.example.plc.OnsNode
+import com.example.plc.OsfNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
 import com.example.plc.OtuNode
 import com.example.plc.OutputInstruction
 import com.example.plc.ParallelBranchNode
+import com.example.plc.PidNode
+import com.example.plc.PlcRoutine
 import com.example.plc.PlcScanEngine
 import com.example.plc.PlcSnapshot
+import com.example.plc.ProcessPlantModel
 import com.example.plc.ResNode
+import com.example.plc.RoutineKind
 import com.example.plc.RtoNode
 import com.example.plc.SandboxSerializer
 import com.example.plc.SandboxWorkspaceSnapshot
+import com.example.plc.SbrNode
+import com.example.plc.SqoNode
 import com.example.plc.TofNode
 import com.example.plc.TonNode
 import com.example.plc.XicNode
 import com.example.plc.XioNode
+import com.example.ui.components.ScanWaveformSample
+import com.example.ui.components.WaveformChannelExtractor
+import com.example.ui.components.WaveformChannelSpec
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +89,8 @@ enum class SandboxInputType(val mnemonic: String, val title: String) {
     XIC("XIC", "Examine If Closed ] ["),
     XIO("XIO", "Examine If Open ]/["),
     OSR("OSR", "One-Shot Rising [OSR]"),
+    OSF("OSF", "One-Shot Falling [OSF]"),
+    ONS("ONS", "One-Shot Contact [ONS]"),
     GRT("GRT", "Greater Than >"),
     LES("LES", "Less Than <"),
     EQU("EQU", "Equal To =="),
@@ -87,23 +106,39 @@ enum class SandboxOutputType(val mnemonic: String, val title: String) {
     RTO("RTO", "Retentive Timer On"),
     CTU("CTU", "Count Up Counter"),
     CTD("CTD", "Count Down Counter"),
-    RES("RES", "Reset Timer / Counter"),
+    RES("RES", "Reset Timer / Loop"),
     MOV("MOV", "Move Integer Value"),
     ADD("ADD", "Add (A + B -> Dest)"),
     SUB("SUB", "Subtract (A - B -> Dest)"),
     MUL("MUL", "Multiply (A × B -> Dest)"),
-    DIV("DIV", "Divide (A ÷ B -> Dest)")
+    DIV("DIV", "Divide (A ÷ B -> Dest)"),
+    JSR("JSR", "Jump to Subroutine"),
+    SBR("SBR", "Subroutine Entry Header"),
+    LBL("LBL", "Jump Target Label"),
+    JMP("JMP", "Jump to Label"),
+    BSL("BSL", "Bit Shift Left Array"),
+    SQO("SQO", "Sequencer Output"),
+    FFL("FFL", "FIFO Queue Load"),
+    FFU("FFU", "FIFO Queue Unload"),
+    PID("PID", "Closed-Loop PID")
 }
 
 data class SandboxUiState(
     val programTitle: String = "Custom I/O Sandbox",
     val tags: List<SandboxTagDef> = emptyList(),
-    val rungs: List<LadderRung> = emptyList(),
+    val mainRungs: List<LadderRung> = emptyList(),
+    val subroutines: List<PlcRoutine> = emptyList(),
+    val activeRoutineId: String = LadderProgram.MAIN_ROUTINE_ID,
+    val processModel: ProcessPlantModel = ProcessPlantModel.NONE,
+    val ultraCompactMode: Boolean = false,
+    val highlightedRungIndex: Int? = null,
     val plcSnapshot: PlcSnapshot = PlcSnapshot(),
     val inputStates: Map<String, Boolean> = emptyMap(),
     val analogValues: Map<String, Int> = emptyMap(),
     val intValues: Map<String, Int> = emptyMap(),
     val forcedTags: Map<String, Boolean> = emptyMap(),
+    val trendChannels: List<WaveformChannelSpec> = emptyList(),
+    val trendSamples: List<ScanWaveformSample> = emptyList(),
     val isScanning: Boolean = true,
     val selectedRungIndex: Int = 0,
     val statusMessage: String? = null,
@@ -119,6 +154,16 @@ data class SandboxUiState(
     val recentXpBanner: String? = null,
     val technicianTotalXp: Int = 0
 ) {
+    val rungs: List<LadderRung>
+        get() = if (activeRoutineId == LadderProgram.MAIN_ROUTINE_ID) {
+            mainRungs
+        } else {
+            subroutines.firstOrNull { it.id == activeRoutineId }?.rungs ?: mainRungs
+        }
+
+    val allProgramRungs: List<LadderRung>
+        get() = mainRungs + subroutines.flatMap { it.rungs }
+
     val ioControls: List<IoControlSpec>
         get() = tags.mapNotNull { def ->
             when (def.kind) {
@@ -135,14 +180,20 @@ data class SandboxUiState(
     val intRegisterTags: List<String>
         get() = buildList {
             tags.filter { it.kind == SandboxTagKind.INT_REG }.forEach { add(it.name) }
-            rungs.flatMap { it.outputs }.forEach { out ->
-                val dest = when (out) {
-                    is MovNode -> out.destTag
-                    is MathNode -> out.destTag
-                    else -> null
+            allProgramRungs.flatMap { it.outputs }.forEach { out ->
+                val refs = when (out) {
+                    is MovNode -> listOf(out.destTag)
+                    is MathNode -> listOf(out.destTag)
+                    is SqoNode -> listOf(out.destTag)
+                    is FflNode -> listOf(out.sourceTag)
+                    is FfuNode -> listOf(out.destTag)
+                    is PidNode -> listOf(out.pvTag, out.cvTag)
+                    else -> emptyList()
                 }
-                if (dest != null && dest !in this && tags.none { it.name == dest && it.kind == SandboxTagKind.ANALOG_POT }) {
-                    add(dest)
+                refs.forEach { dest ->
+                    if (dest.isNotBlank() && dest !in this && tags.none { it.name == dest && it.kind == SandboxTagKind.ANALOG_POT }) {
+                        add(dest)
+                    }
                 }
             }
         }
@@ -152,21 +203,39 @@ data class SandboxUiState(
             addAll(intRegisterTags)
             addAll(analogPotTags)
             timerAndCounterTags.forEach { tc ->
-                add("$tc.ACC")
+                if (tc !in plcSnapshot.shiftRegisters &&
+                    tc !in plcSnapshot.sequencers &&
+                    tc !in plcSnapshot.fifos &&
+                    tc !in plcSnapshot.pidLoops
+                ) {
+                    add("$tc.ACC")
+                }
+            }
+            allProgramRungs.flatMap { it.outputs }.forEach { out ->
+                when (out) {
+                    is BslNode -> add(out.arrayTag)
+                    is SqoNode -> addAll(listOf("${out.sequencerTag}.POS", "${out.sequencerTag}.OUT"))
+                    is FflNode -> add("${out.fifoTag}.LEN")
+                    is FfuNode -> addAll(listOf("${out.fifoTag}.LEN", "${out.fifoTag}.VAL"))
+                    is PidNode -> addAll(listOf("${out.loopTag}.PV", "${out.loopTag}.SP", "${out.loopTag}.CV"))
+                    else -> Unit
+                }
             }
         }.distinct()
 
     val program: LadderProgram
         get() = LadderProgram(
             title = programTitle,
-            rungs = rungs,
+            rungs = mainRungs,
             initialBoolTags = tags
                 .filter { it.kind != SandboxTagKind.ANALOG_POT && it.kind != SandboxTagKind.INT_REG }
                 .associate { def -> def.name to (def.kind == SandboxTagKind.INPUT_NC) },
             initialAnalogTags = tags
                 .filter { it.kind == SandboxTagKind.ANALOG_POT }
                 .associate { def -> def.name to (analogValues[def.name] ?: 0) },
-            initialIntTags = intRegisterTags.associateWith { intValues[it] ?: 0 }
+            initialIntTags = intRegisterTags.associateWith { intValues[it] ?: 0 },
+            subroutines = subroutines,
+            processModel = processModel
         )
 
     val addressableBoolTags: List<String>
@@ -175,20 +244,25 @@ data class SandboxUiState(
                 .filter { it.kind != SandboxTagKind.ANALOG_POT && it.kind != SandboxTagKind.INT_REG }
                 .map { it.name }
                 .toMutableList()
-            fun collectOsrBits(nodes: List<LadderNode>) {
+            fun collectEdgeBits(nodes: List<LadderNode>) {
                 nodes.forEach { node ->
                     when (node) {
                         is OsrNode -> {
                             base += node.outputBitTag
                             base += node.storageTag
                         }
-                        is ParallelBranchNode -> node.branches.forEach(::collectOsrBits)
+                        is OsfNode -> {
+                            base += node.outputBitTag
+                            base += node.storageTag
+                        }
+                        is OnsNode -> base += node.tag
+                        is ParallelBranchNode -> node.branches.forEach(::collectEdgeBits)
                         else -> Unit
                     }
                 }
             }
-            rungs.forEach { rung ->
-                collectOsrBits(rung.inputs)
+            allProgramRungs.forEach { rung ->
+                collectEdgeBits(rung.inputs)
                 rung.outputs.forEach { out ->
                     when (out) {
                         is TonNode -> base += listOf("${out.tag}.DN", "${out.tag}.TT", "${out.tag}.EN")
@@ -196,6 +270,10 @@ data class SandboxUiState(
                         is RtoNode -> base += listOf("${out.tag}.DN", "${out.tag}.TT", "${out.tag}.EN")
                         is CtuNode -> base += listOf("${out.tag}.DN", "${out.tag}.CU")
                         is CtdNode -> base += listOf("${out.tag}.DN", "${out.tag}.CD", "${out.tag}.CU")
+                        is BslNode -> base += listOf("${out.arrayTag}.UL", "${out.arrayTag}.0", "${out.arrayTag}.1", "${out.arrayTag}.2", "${out.arrayTag}.3")
+                        is SqoNode -> base += "${out.sequencerTag}.DN"
+                        is FflNode -> base += listOf("${out.fifoTag}.EM", "${out.fifoTag}.DN")
+                        is FfuNode -> base += listOf("${out.fifoTag}.EM", "${out.fifoTag}.DN")
                         else -> Unit
                     }
                 }
@@ -213,13 +291,18 @@ data class SandboxUiState(
         }.map { it.name }
 
     val timerAndCounterTags: List<String>
-        get() = rungs.flatMap { it.outputs }.mapNotNull { out ->
+        get() = allProgramRungs.flatMap { it.outputs }.mapNotNull { out ->
             when (out) {
                 is TonNode -> out.tag
                 is TofNode -> out.tag
                 is RtoNode -> out.tag
                 is CtuNode -> out.tag
                 is CtdNode -> out.tag
+                is BslNode -> out.arrayTag
+                is SqoNode -> out.sequencerTag
+                is FflNode -> out.fifoTag
+                is FfuNode -> out.fifoTag
+                is PidNode -> out.loopTag
                 else -> null
             }
         }.distinct()
@@ -330,10 +413,15 @@ class SandboxViewModel(
             current.copy(
                 programTitle = "Custom I/O Sandbox",
                 tags = defaultHardwareRackTags(),
-                rungs = starterRungs,
+                mainRungs = starterRungs,
+                subroutines = emptyList(),
+                activeRoutineId = LadderProgram.MAIN_ROUTINE_ID,
+                processModel = ProcessPlantModel.NONE,
+                highlightedRungIndex = null,
                 analogValues = mapOf("AO_Pot_1" to 25, "AO_Pot_2" to 40),
                 intValues = mapOf("Step_No" to 0),
                 forcedTags = emptyMap(),
+                trendSamples = emptyList(),
                 isScanning = true,
                 selectedRungIndex = 0,
                 activeSavedProgramId = null,
@@ -362,10 +450,15 @@ class SandboxViewModel(
             current.copy(
                 programTitle = "Mission: ${mission.title}",
                 tags = defaultHardwareRackTags(),
-                rungs = listOf(blankRung),
+                mainRungs = listOf(blankRung),
+                subroutines = emptyList(),
+                activeRoutineId = LadderProgram.MAIN_ROUTINE_ID,
+                processModel = ProcessPlantModel.NONE,
+                highlightedRungIndex = null,
                 analogValues = mapOf("AO_Pot_1" to 25, "AO_Pot_2" to 25),
                 intValues = emptyMap(),
                 forcedTags = emptyMap(),
+                trendSamples = emptyList(),
                 isScanning = true,
                 selectedRungIndex = 0,
                 activeSavedProgramId = null,
@@ -450,10 +543,15 @@ class SandboxViewModel(
             current.copy(
                 programTitle = "LEDs & Analog Pots",
                 tags = defaultHardwareRackTags(),
-                rungs = demoRungs,
+                mainRungs = demoRungs,
+                subroutines = emptyList(),
+                activeRoutineId = LadderProgram.MAIN_ROUTINE_ID,
+                processModel = ProcessPlantModel.NONE,
+                highlightedRungIndex = null,
                 analogValues = mapOf("AO_Pot_1" to 55, "AO_Pot_2" to 70),
                 intValues = emptyMap(),
                 forcedTags = emptyMap(),
+                trendSamples = emptyList(),
                 isScanning = true,
                 selectedRungIndex = 0,
                 activeSavedProgramId = null,
@@ -471,7 +569,7 @@ class SandboxViewModel(
 
     fun loadScenarioDemo(scenario: MachineScenario) {
         hasUserEditedSinceInit = true
-        val (title, rungs, pots, msg) = when (scenario) {
+        val demo = when (scenario) {
             MachineScenario.SORTING_DIVERTER -> QuadrupleDemo(
                 title = "Sorting Diverter Rig",
                 rungs = listOf(
@@ -616,6 +714,123 @@ class SandboxViewModel(
                 status = "Loaded Hydraulic Press demo"
             )
 
+            MachineScenario.TANK_FILL -> QuadrupleDemo(
+                title = "PID Tank Level Control",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Start/Stop seal-in enables PID Tank loop (LED_G1)",
+                        inputs = listOf(
+                            ParallelBranchNode(
+                                id = nextId("br"),
+                                branches = listOf(
+                                    listOf(XicNode(nextId("xic"), "Start_PB")),
+                                    listOf(XicNode(nextId("xic"), "LED_G1"))
+                                )
+                            ),
+                            XicNode(nextId("xic"), "Stop_NC")
+                        ),
+                        outputs = listOf(OteNode(nextId("ote"), "LED_G1"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "PID maintains Tank_Level_PV at AO_Pot_1 setpoint",
+                        inputs = listOf(XicNode(nextId("xic"), "LED_G1")),
+                        outputs = listOf(
+                            PidNode(
+                                id = nextId("pid"),
+                                loopTag = "Tank_PID",
+                                pvTag = "Tank_Level_PV",
+                                spTag = "AO_Pot_1",
+                                cvTag = "Valve_CV",
+                                kp = 2.1f,
+                                ki = 0.45f,
+                                kd = 0.22f
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = 2,
+                        comment = "High-level tank warning (>85%) triggers LED_A1",
+                        inputs = listOf(GrtNode(nextId("grt"), "Tank_Level_PV", 85)),
+                        outputs = listOf(OteNode(nextId("ote"), "LED_A1"))
+                    ),
+                    LadderRung(
+                        index = 3,
+                        comment = "Aux_Switch resets Tank_PID integral accumulator",
+                        inputs = listOf(XicNode(nextId("xic"), "Aux_Switch")),
+                        outputs = listOf(ResNode(nextId("res"), "Tank_PID"))
+                    )
+                ),
+                analogs = mapOf("AO_Pot_1" to 65, "AO_Pot_2" to 25),
+                status = "Loaded PID Tank Fill closed-loop rig",
+                processModel = ProcessPlantModel.TANK_FILL,
+                extraTags = listOf(
+                    SandboxTagDef("Tank_Level_PV", SandboxTagKind.INT_REG),
+                    SandboxTagDef("Valve_CV", SandboxTagKind.INT_REG)
+                ),
+                intValues = mapOf("Tank_Level_PV" to 12, "Valve_CV" to 0)
+            )
+
+            MachineScenario.CNC_STATION -> QuadrupleDemo(
+                title = "CNC Spindle & Tool Changer",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Aux_Switch + Stop_NC enable Spindle (LED_G1)",
+                        inputs = listOf(XicNode(nextId("xic"), "Aux_Switch"), XicNode(nextId("xic"), "Stop_NC")),
+                        outputs = listOf(OteNode(nextId("ote"), "LED_G1"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Press Start_PB to call ToolChange subroutine (JSR)",
+                        inputs = listOf(XicNode(nextId("xic"), "Start_PB")),
+                        outputs = listOf(
+                            JsrNode(
+                                id = nextId("jsr"),
+                                targetRoutineId = "sub_toolchange",
+                                targetRoutineName = "ToolChange"
+                            )
+                        )
+                    )
+                ),
+                subroutines = listOf(
+                    PlcRoutine(
+                        id = "sub_toolchange",
+                        name = "ToolChange",
+                        kind = RoutineKind.SUBROUTINE,
+                        rungs = listOf(
+                            LadderRung(
+                                index = 0,
+                                comment = "SQO steps Tool_Cmd through pockets 1..4",
+                                inputs = emptyList(),
+                                outputs = listOf(
+                                    SbrNode(nextId("sbr"), "ToolChange"),
+                                    SqoNode(
+                                        id = nextId("sqo"),
+                                        sequencerTag = "Turret_SQO",
+                                        destTag = "Tool_Cmd",
+                                        mask = 0xFF,
+                                        steps = listOf(1, 2, 3, 4)
+                                    )
+                                )
+                            ),
+                            LadderRung(
+                                index = 1,
+                                comment = "Coolant_On (LED_G2) activates when Tool_Cmd > 1",
+                                inputs = listOf(GrtNode(nextId("grt"), "Tool_Cmd", 1)),
+                                outputs = listOf(OteNode(nextId("ote"), "LED_G2"))
+                            )
+                        )
+                    )
+                ),
+                analogs = mapOf("AO_Pot_1" to 70, "AO_Pot_2" to 40),
+                status = "Loaded CNC Station with JSR ToolChange",
+                processModel = ProcessPlantModel.CNC_AXIS,
+                extraTags = listOf(SandboxTagDef("Tool_Cmd", SandboxTagKind.INT_REG)),
+                intValues = mapOf("Tool_Cmd" to 1)
+            )
+
             MachineScenario.CONVEYOR, MachineScenario.AUTO -> QuadrupleDemo(
                 title = "Conveyor Seal-In Rig",
                 rungs = listOf(
@@ -646,14 +861,24 @@ class SandboxViewModel(
             )
         }
 
+        val combinedTags = defaultHardwareRackTags().toMutableList().apply {
+            demo.extraTags.forEach { extra ->
+                if (none { it.name.equals(extra.name, ignoreCase = true) }) add(extra)
+            }
+        }
         _uiState.update { current ->
             current.copy(
-                programTitle = title,
-                tags = defaultHardwareRackTags(),
-                rungs = rungs,
-                analogValues = pots,
-                intValues = emptyMap(),
+                programTitle = demo.title,
+                tags = combinedTags,
+                mainRungs = demo.rungs,
+                subroutines = demo.subroutines,
+                activeRoutineId = LadderProgram.MAIN_ROUTINE_ID,
+                processModel = demo.processModel,
+                highlightedRungIndex = null,
+                analogValues = demo.analogs,
+                intValues = demo.intValues,
                 forcedTags = emptyMap(),
+                trendSamples = emptyList(),
                 isScanning = true,
                 selectedRungIndex = 0,
                 activeSavedProgramId = null,
@@ -662,7 +887,7 @@ class SandboxViewModel(
                 activeMissionId = null,
                 missionEvaluation = null,
                 recentXpBanner = null,
-                statusMessage = msg
+                statusMessage = demo.status
             )
         }
         rebuildEngine(preserveInputs = false)
@@ -673,7 +898,11 @@ class SandboxViewModel(
         val title: String,
         val rungs: List<LadderRung>,
         val analogs: Map<String, Int>,
-        val status: String
+        val status: String,
+        val subroutines: List<PlcRoutine> = emptyList(),
+        val processModel: ProcessPlantModel = ProcessPlantModel.NONE,
+        val extraTags: List<SandboxTagDef> = emptyList(),
+        val intValues: Map<String, Int> = emptyMap()
     )
 
     fun loadPresetTemplate(templateId: String) {
@@ -701,10 +930,15 @@ class SandboxViewModel(
             current.copy(
                 programTitle = template.title,
                 tags = combinedTags,
-                rungs = template.program.rungs,
+                mainRungs = template.program.rungs,
+                subroutines = template.program.subroutines,
+                activeRoutineId = LadderProgram.MAIN_ROUTINE_ID,
+                processModel = template.program.processModel,
+                highlightedRungIndex = null,
                 analogValues = mapOf("AO_Pot_1" to 0, "AO_Pot_2" to 0),
-                intValues = emptyMap(),
+                intValues = template.program.initialIntTags,
                 forcedTags = emptyMap(),
+                trendSamples = emptyList(),
                 isScanning = true,
                 selectedRungIndex = 0,
                 activeSavedProgramId = null,
@@ -738,7 +972,7 @@ class SandboxViewModel(
                 combinedTags += SandboxTagDef(ctrl.tag, kind)
             }
         }
-        template.program.rungs.flatMap { it.outputs }.forEach { out ->
+        template.program.allRoutines().flatMap { it.rungs }.flatMap { it.outputs }.forEach { out ->
             if (out is OteNode || out is OtlNode || out is OtuNode) {
                 if (combinedTags.none { it.name.equals(out.tag, ignoreCase = true) }) {
                     combinedTags += SandboxTagDef(out.tag, SandboxTagKind.COIL_BOOL)
@@ -748,15 +982,20 @@ class SandboxViewModel(
         val initialAnalogs = mutableMapOf("AO_Pot_1" to 0, "AO_Pot_2" to 0)
         initialAnalogs.putAll(template.analogValues)
 
-        bumpNodeCounterPast(template.program.rungs)
+        bumpNodeCounterPast(template.program.allRoutines().flatMap { it.rungs })
         _uiState.update { current ->
             current.copy(
                 programTitle = template.title,
                 tags = combinedTags,
-                rungs = template.program.rungs.mapIndexed { idx, rung -> rung.copy(index = idx) },
+                mainRungs = template.program.rungs.mapIndexed { idx, rung -> rung.copy(index = idx) },
+                subroutines = template.program.subroutines,
+                activeRoutineId = LadderProgram.MAIN_ROUTINE_ID,
+                processModel = template.program.processModel,
+                highlightedRungIndex = null,
                 analogValues = initialAnalogs,
-                intValues = emptyMap(),
+                intValues = template.program.initialIntTags,
                 forcedTags = emptyMap(),
+                trendSamples = emptyList(),
                 isScanning = true,
                 selectedRungIndex = 0,
                 activeSavedProgramId = null,
@@ -910,7 +1149,7 @@ class SandboxViewModel(
         statusMessage: String?,
         saveDraft: Boolean
     ) {
-        bumpNodeCounterPast(workspace.rungs)
+        bumpNodeCounterPast(workspace.rungs + workspace.subroutines.flatMap { it.rungs })
         val normalizedTags = workspace.tags.ifEmpty { defaultHardwareRackTags() }
         val normalizedRungs = workspace.rungs.ifEmpty {
             listOf(
@@ -922,16 +1161,32 @@ class SandboxViewModel(
                 )
             )
         }.mapIndexed { idx, rung -> rung.copy(index = idx) }
+        val normalizedSubs = workspace.subroutines.map { sub ->
+            sub.copy(rungs = sub.rungs.mapIndexed { idx, r -> r.copy(index = idx) })
+        }
+        val validActiveRoutine = if (
+            workspace.activeRoutineId == LadderProgram.MAIN_ROUTINE_ID ||
+            normalizedSubs.any { it.id == workspace.activeRoutineId }
+        ) {
+            workspace.activeRoutineId
+        } else {
+            LadderProgram.MAIN_ROUTINE_ID
+        }
 
         _uiState.update { current ->
             current.copy(
                 programTitle = workspace.programTitle,
                 tags = normalizedTags,
-                rungs = normalizedRungs,
+                mainRungs = normalizedRungs,
+                subroutines = normalizedSubs,
+                activeRoutineId = validActiveRoutine,
+                processModel = workspace.processModel,
+                highlightedRungIndex = null,
                 analogValues = workspace.analogValues,
                 intValues = workspace.intValues,
                 inputStates = workspace.inputStates,
                 forcedTags = workspace.forcedTags,
+                trendSamples = emptyList(),
                 selectedRungIndex = 0,
                 activeSavedProgramId = activeSavedProgramId,
                 activeSavedDescription = description,
@@ -1019,9 +1274,163 @@ class SandboxViewModel(
         scheduleDraftSave()
     }
 
+    fun selectRoutine(routineId: String) {
+        val state = _uiState.value
+        val valid = routineId == LadderProgram.MAIN_ROUTINE_ID || state.subroutines.any { it.id == routineId }
+        if (!valid) return
+        _uiState.update {
+            it.copy(
+                activeRoutineId = routineId,
+                selectedRungIndex = 0,
+                highlightedRungIndex = null
+            )
+        }
+    }
+
+    fun addSubroutine(rawName: String) {
+        hasUserEditedSinceInit = true
+        val cleanName = rawName.trim()
+            .replace(Regex("[^A-Za-z0-9_]+"), "_")
+            .trim('_')
+            .ifEmpty { "Sub_${_uiState.value.subroutines.size + 1}" }
+        val newId = "sub_${cleanName.lowercase()}_${nodeIdCounter + 1}"
+        nodeIdCounter += 1
+        val starterRung = LadderRung(
+            index = 0,
+            comment = "$cleanName subroutine entry",
+            inputs = emptyList(),
+            outputs = listOf(
+                SbrNode(nextId("sbr"), cleanName),
+                OteNode(nextId("ote"), _uiState.value.writableCoilTags.firstOrNull() ?: "LED_G3")
+            )
+        )
+        val routine = PlcRoutine(
+            id = newId,
+            name = cleanName,
+            kind = RoutineKind.SUBROUTINE,
+            rungs = listOf(starterRung)
+        )
+        _uiState.update {
+            it.copy(
+                subroutines = it.subroutines + routine,
+                activeRoutineId = newId,
+                selectedRungIndex = 0,
+                highlightedRungIndex = null,
+                hasUnsavedChanges = true,
+                statusMessage = "Created subroutine $cleanName"
+            )
+        }
+        rebuildEngine(preserveInputs = true)
+        scheduleDraftSave()
+    }
+
+    fun renameSubroutine(routineId: String, rawName: String) {
+        val cleanName = rawName.trim().replace(Regex("[^A-Za-z0-9_]+"), "_").trim('_')
+        if (cleanName.isEmpty()) return
+        hasUserEditedSinceInit = true
+        _uiState.update { state ->
+            state.copy(
+                subroutines = state.subroutines.map { sub ->
+                    if (sub.id == routineId) sub.copy(name = cleanName) else sub
+                },
+                hasUnsavedChanges = true,
+                statusMessage = "Renamed subroutine to $cleanName"
+            )
+        }
+        rebuildEngine(preserveInputs = true)
+        scheduleDraftSave()
+    }
+
+    fun deleteSubroutine(routineId: String) {
+        if (routineId == LadderProgram.MAIN_ROUTINE_ID) return
+        hasUserEditedSinceInit = true
+        _uiState.update { state ->
+            state.copy(
+                subroutines = state.subroutines.filterNot { it.id == routineId },
+                activeRoutineId = if (state.activeRoutineId == routineId) LadderProgram.MAIN_ROUTINE_ID else state.activeRoutineId,
+                selectedRungIndex = 0,
+                highlightedRungIndex = null,
+                hasUnsavedChanges = true,
+                statusMessage = "Deleted subroutine"
+            )
+        }
+        rebuildEngine(preserveInputs = true)
+        scheduleDraftSave()
+    }
+
+    fun jumpToCrossReference(routineId: String, rungIndex: Int) {
+        _uiState.update { state ->
+            val targetRungs = if (routineId == LadderProgram.MAIN_ROUTINE_ID) {
+                state.mainRungs
+            } else {
+                state.subroutines.firstOrNull { it.id == routineId }?.rungs ?: state.mainRungs
+            }
+            val safeIdx = rungIndex.coerceIn(0, (targetRungs.size - 1).coerceAtLeast(0))
+            state.copy(
+                activeRoutineId = routineId,
+                selectedRungIndex = safeIdx,
+                highlightedRungIndex = safeIdx,
+                statusMessage = "Jumped to R${safeIdx.toString().padStart(4, '0')}"
+            )
+        }
+    }
+
+    fun toggleUltraCompactMode() {
+        _uiState.update { it.copy(ultraCompactMode = !it.ultraCompactMode) }
+    }
+
+    fun setProcessModel(model: ProcessPlantModel) {
+        hasUserEditedSinceInit = true
+        _uiState.update {
+            it.copy(
+                processModel = model,
+                hasUnsavedChanges = true,
+                statusMessage = "Plant model: ${model.name}"
+            )
+        }
+        rebuildEngine(preserveInputs = true)
+        scheduleDraftSave()
+    }
+
+    fun clearWatchdogFault() {
+        engine?.clearWatchdogFault()
+        val snap = engine?.stepScan(0L) ?: _uiState.value.plcSnapshot
+        _uiState.update {
+            it.copy(
+                plcSnapshot = snap,
+                statusMessage = "Watchdog fault cleared"
+            )
+        }
+    }
+
+    fun updatePidTuning(loopTag: String, kp: Float, ki: Float, kd: Float) {
+        hasUserEditedSinceInit = true
+        engine?.updatePidTuning(loopTag, kp, ki, kd)
+        fun updatePidList(rungs: List<LadderRung>): List<LadderRung> = rungs.map { rung ->
+            rung.copy(outputs = rung.outputs.map { out ->
+                if (out is PidNode && out.loopTag == loopTag) {
+                    out.copy(kp = kp, ki = ki, kd = kd)
+                } else {
+                    out
+                }
+            })
+        }
+        _uiState.update { state ->
+            state.copy(
+                mainRungs = updatePidList(state.mainRungs),
+                subroutines = state.subroutines.map { it.copy(rungs = updatePidList(it.rungs)) },
+                hasUnsavedChanges = true
+            )
+        }
+        scheduleDraftSave()
+    }
+
     fun selectRung(index: Int) {
         _uiState.update {
-            it.copy(selectedRungIndex = index.coerceIn(0, (it.rungs.size - 1).coerceAtLeast(0)))
+            it.copy(
+                selectedRungIndex = index.coerceIn(0, (it.rungs.size - 1).coerceAtLeast(0)),
+                highlightedRungIndex = null
+            )
         }
         evaluateGuidedMissionAndAwardXp()
     }
@@ -1030,7 +1439,7 @@ class SandboxViewModel(
         hasUserEditedSinceInit = true
         val current = _uiState.value
         val nextIndex = current.rungs.size
-        val isGuided = current.activeMissionId != null
+        val isGuided = current.activeMissionId != null && current.activeRoutineId == LadderProgram.MAIN_ROUTINE_ID
         val newRung = if (isGuided) {
             LadderRung(
                 index = nextIndex,
@@ -1049,9 +1458,8 @@ class SandboxViewModel(
                 outputs = listOf(OteNode(nextId("ote"), defaultOutputTag))
             )
         }
-        _uiState.update {
-            it.copy(
-                rungs = it.rungs + newRung,
+        _uiState.update { state ->
+            state.withActiveRoutineRungs(state.rungs + newRung).copy(
                 selectedRungIndex = nextIndex,
                 hasUnsavedChanges = true,
                 statusMessage = "Added Rung ${nextIndex.toString().padStart(4, '0')}"
@@ -1070,9 +1478,8 @@ class SandboxViewModel(
         }
         val updated = current.rungs.filterIndexed { i, _ -> i != index }
             .mapIndexed { newIdx, rung -> rung.copy(index = newIdx) }
-        _uiState.update {
-            it.copy(
-                rungs = updated,
+        _uiState.update { state ->
+            state.withActiveRoutineRungs(updated).copy(
                 selectedRungIndex = index.coerceIn(0, updated.lastIndex),
                 hasUnsavedChanges = true,
                 statusMessage = "Deleted rung"
@@ -1091,9 +1498,8 @@ class SandboxViewModel(
         val moved = reordered.removeAt(fromIndex)
         reordered.add(toIndex, moved)
         val reindexed = reordered.mapIndexed { idx, rung -> rung.copy(index = idx) }
-        _uiState.update {
-            it.copy(
-                rungs = reindexed,
+        _uiState.update { state ->
+            state.withActiveRoutineRungs(reindexed).copy(
                 selectedRungIndex = toIndex,
                 hasUnsavedChanges = true,
                 statusMessage = "Moved rung to R${toIndex.toString().padStart(4, '0')}"
@@ -1115,9 +1521,8 @@ class SandboxViewModel(
         )
         val inserted = current.rungs.toMutableList().apply { add(index + 1, cloned) }
             .mapIndexed { idx, rung -> rung.copy(index = idx) }
-        _uiState.update {
-            it.copy(
-                rungs = inserted,
+        _uiState.update { state ->
+            state.withActiveRoutineRungs(inserted).copy(
                 selectedRungIndex = index + 1,
                 hasUnsavedChanges = true,
                 statusMessage = "Duplicated R${index.toString().padStart(4, '0')}"
@@ -1147,6 +1552,8 @@ class SandboxViewModel(
         is XicNode -> node.copy(id = nextId("xic"))
         is XioNode -> node.copy(id = nextId("xio"))
         is OsrNode -> node.copy(id = nextId("osr"))
+        is OsfNode -> node.copy(id = nextId("osf"))
+        is OnsNode -> node.copy(id = nextId("ons"))
         is GrtNode -> node.copy(id = nextId("grt"))
         is LesNode -> node.copy(id = nextId("les"))
         is EquNode -> node.copy(id = nextId("equ"))
@@ -1170,6 +1577,15 @@ class SandboxViewModel(
         is ResNode -> out.copy(id = nextId("res"))
         is MovNode -> out.copy(id = nextId("mov"))
         is MathNode -> out.copy(id = nextId("math"))
+        is JsrNode -> out.copy(id = nextId("jsr"))
+        is SbrNode -> out.copy(id = nextId("sbr"))
+        is LblNode -> out.copy(id = nextId("lbl"))
+        is JmpNode -> out.copy(id = nextId("jmp"))
+        is BslNode -> out.copy(id = nextId("bsl"))
+        is SqoNode -> out.copy(id = nextId("sqo"))
+        is FflNode -> out.copy(id = nextId("ffl"))
+        is FfuNode -> out.copy(id = nextId("ffu"))
+        is PidNode -> out.copy(id = nextId("pid"))
     }
 
     fun insertPattern(pattern: LadderPattern, replaceWorkspace: Boolean = false) {
@@ -1194,16 +1610,27 @@ class SandboxViewModel(
         val builtRungs = pattern.buildRungs(startIndex, ::nextId)
         val nextRungs = if (replaceWorkspace) builtRungs else current.rungs + builtRungs
 
-        _uiState.update {
-            it.copy(
-                programTitle = if (replaceWorkspace) pattern.title else it.programTitle,
+        _uiState.update { state ->
+            val updatedState = if (replaceWorkspace) {
+                state.copy(
+                    programTitle = pattern.title,
+                    mainRungs = nextRungs,
+                    subroutines = emptyList(),
+                    activeRoutineId = LadderProgram.MAIN_ROUTINE_ID,
+                    processModel = ProcessPlantModel.NONE,
+                    trendSamples = emptyList()
+                )
+            } else {
+                state.withActiveRoutineRungs(nextRungs)
+            }
+            updatedState.copy(
                 tags = mergedTags,
-                rungs = nextRungs,
                 analogValues = nextAnalogs,
                 intValues = nextInts,
                 selectedRungIndex = startIndex.coerceIn(0, nextRungs.lastIndex),
-                activeSavedProgramId = if (replaceWorkspace) null else it.activeSavedProgramId,
-                activeSavedDescription = if (replaceWorkspace) "" else it.activeSavedDescription,
+                highlightedRungIndex = null,
+                activeSavedProgramId = if (replaceWorkspace) null else state.activeSavedProgramId,
+                activeSavedDescription = if (replaceWorkspace) "" else state.activeSavedDescription,
                 hasUnsavedChanges = true,
                 statusMessage = if (replaceWorkspace) {
                     "Loaded pattern: ${pattern.title}"
@@ -1244,6 +1671,27 @@ class SandboxViewModel(
                 }
                 OsrNode(nextId("osr"), storageTag = cleanStorage, outputBitTag = outTag)
             }
+            SandboxInputType.OSF -> {
+                val outTag = tag.ifBlank { "FallShot_${nodeIdCounter + 1}" }
+                val cleanStorage = osrStorageTag
+                    ?.trim()
+                    ?.replace(Regex("[^A-Za-z0-9_]+"), "_")
+                    ?.trim('_')
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: "OSF_SB_${nodeIdCounter + 1}"
+                if (_uiState.value.tags.none { it.name.equals(outTag, ignoreCase = true) }) {
+                    _uiState.update {
+                        it.copy(tags = it.tags + SandboxTagDef(outTag, SandboxTagKind.COIL_BOOL))
+                    }
+                }
+                OsfNode(nextId("osf"), storageTag = cleanStorage, outputBitTag = outTag)
+            }
+            SandboxInputType.ONS -> {
+                val edgeTag = osrStorageTag?.trim()?.replace(Regex("[^A-Za-z0-9_]+"), "_")?.trim('_')
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: tag.ifBlank { "ONS_${nodeIdCounter + 1}" }
+                OnsNode(nextId("ons"), tag = edgeTag)
+            }
             SandboxInputType.GRT -> GrtNode(nextId("grt"), tag, compareThreshold)
             SandboxInputType.LES -> LesNode(nextId("les"), tag, compareThreshold)
             SandboxInputType.EQU -> EquNode(nextId("equ"), tag, compareThreshold)
@@ -1268,7 +1716,12 @@ class SandboxViewModel(
                 }
             }
         }
-        val statusTag = (newNode as? OsrNode)?.let { "${it.storageTag} -> ${it.outputBitTag}" } ?: tag
+        val statusTag = when (newNode) {
+            is OsrNode -> "${newNode.storageTag} -> ${newNode.outputBitTag}"
+            is OsfNode -> "${newNode.storageTag} -> ${newNode.outputBitTag}"
+            is OnsNode -> newNode.tag
+            else -> tag
+        }
         _uiState.update { it.copy(hasUnsavedChanges = true, statusMessage = "Added ${inputType.mnemonic}($statusTag)") }
         rebuildEngine(preserveInputs = true)
         scheduleDraftSave()
@@ -1323,7 +1776,11 @@ class SandboxViewModel(
         presetValue: Long = 1500L,
         movSourceTag: String? = null,
         mathSourceBTag: String? = null,
-        mathSourceBLiteral: Int = 1
+        mathSourceBLiteral: Int = 1,
+        sqoSteps: List<Int> = listOf(1, 2, 4, 8),
+        sqoMask: Int = 0xFF,
+        pidSpTag: String? = null,
+        pidCvTag: String? = null
     ) {
         hasUserEditedSinceInit = true
         val isMath = outputType in setOf(
@@ -1334,10 +1791,18 @@ class SandboxViewModel(
                 when {
                     outputType == SandboxOutputType.MOV -> "Step_No"
                     isMath -> "Scaled_Val"
+                    outputType == SandboxOutputType.JSR -> _uiState.value.subroutines.firstOrNull()?.name ?: "Sub_1"
+                    outputType == SandboxOutputType.SBR -> "Sub_1"
+                    outputType == SandboxOutputType.LBL || outputType == SandboxOutputType.JMP -> "STEP_1"
+                    outputType == SandboxOutputType.BSL -> "Conveyor_SR"
+                    outputType == SandboxOutputType.SQO -> "Step_SQO"
+                    outputType == SandboxOutputType.FFL || outputType == SandboxOutputType.FFU -> "Part_Queue"
+                    outputType == SandboxOutputType.PID -> "Tank_PID"
                     else -> "Out_1"
                 }
             }
 
+        val state = _uiState.value
         val newOut: OutputInstruction = when (outputType) {
             SandboxOutputType.OTE -> OteNode(nextId("ote"), cleanTag)
             SandboxOutputType.OTL -> OtlNode(nextId("otl"), cleanTag)
@@ -1371,6 +1836,51 @@ class SandboxViewModel(
                     destTag = cleanTag
                 )
             }
+            SandboxOutputType.JSR -> {
+                val sub = state.subroutines.firstOrNull {
+                    it.id == cleanTag || it.name.equals(cleanTag, ignoreCase = true)
+                }
+                JsrNode(
+                    id = nextId("jsr"),
+                    targetRoutineId = sub?.id ?: cleanTag,
+                    targetRoutineName = sub?.name ?: cleanTag
+                )
+            }
+            SandboxOutputType.SBR -> SbrNode(nextId("sbr"), cleanTag)
+            SandboxOutputType.LBL -> LblNode(nextId("lbl"), cleanTag)
+            SandboxOutputType.JMP -> JmpNode(nextId("jmp"), cleanTag)
+            SandboxOutputType.BSL -> BslNode(
+                id = nextId("bsl"),
+                arrayTag = cleanTag,
+                bitTag = movSourceTag?.takeIf { it.isNotBlank() } ?: "Start_PB",
+                length = presetValue.toInt().coerceIn(4, 16)
+            )
+            SandboxOutputType.SQO -> SqoNode(
+                id = nextId("sqo"),
+                sequencerTag = cleanTag,
+                destTag = mathSourceBTag?.takeIf { it.isNotBlank() } ?: "Step_No",
+                mask = sqoMask,
+                steps = sqoSteps.ifEmpty { listOf(1, 2, 4, 8) }
+            )
+            SandboxOutputType.FFL -> FflNode(
+                id = nextId("ffl"),
+                fifoTag = cleanTag,
+                sourceTag = movSourceTag?.takeIf { it.isNotBlank() } ?: "AO_Pot_1",
+                capacity = presetValue.toInt().coerceIn(2, 16)
+            )
+            SandboxOutputType.FFU -> FfuNode(
+                id = nextId("ffu"),
+                fifoTag = cleanTag,
+                destTag = mathSourceBTag?.takeIf { it.isNotBlank() } ?: "Step_No",
+                capacity = presetValue.toInt().coerceIn(2, 16)
+            )
+            SandboxOutputType.PID -> PidNode(
+                id = nextId("pid"),
+                loopTag = cleanTag,
+                pvTag = movSourceTag?.takeIf { it.isNotBlank() } ?: "Tank_Level_PV",
+                spTag = pidSpTag?.takeIf { it.isNotBlank() } ?: "AO_Pot_1",
+                cvTag = pidCvTag?.takeIf { it.isNotBlank() } ?: "Valve_CV"
+            )
         }
 
         val shouldRegisterBool = outputType in setOf(
@@ -1386,6 +1896,28 @@ class SandboxViewModel(
                     tags = it.tags + SandboxTagDef(cleanTag, SandboxTagKind.INT_REG),
                     intValues = it.intValues + (cleanTag to 0)
                 )
+            }
+        } else if (outputType == SandboxOutputType.PID) {
+            val pid = newOut as PidNode
+            listOf(pid.pvTag, pid.cvTag).forEach { regTag ->
+                if (_uiState.value.tags.none { it.name == regTag }) {
+                    _uiState.update {
+                        it.copy(
+                            tags = it.tags + SandboxTagDef(regTag, SandboxTagKind.INT_REG),
+                            intValues = it.intValues + (regTag to 0)
+                        )
+                    }
+                }
+            }
+        } else if (outputType in setOf(SandboxOutputType.SQO, SandboxOutputType.FFU)) {
+            val destTag = (newOut as? SqoNode)?.destTag ?: (newOut as FfuNode).destTag
+            if (_uiState.value.tags.none { it.name == destTag }) {
+                _uiState.update {
+                    it.copy(
+                        tags = it.tags + SandboxTagDef(destTag, SandboxTagKind.INT_REG),
+                        intValues = it.intValues + (destTag to 0)
+                    )
+                }
             }
         }
 
@@ -1440,6 +1972,26 @@ class SandboxViewModel(
                 }
                 OsrNode(nodeId, storageTag = cleanStorage, outputBitTag = cleanTag)
             }
+            SandboxInputType.OSF -> {
+                val cleanStorage = osrStorageTag
+                    ?.trim()
+                    ?.replace(Regex("[^A-Za-z0-9_]+"), "_")
+                    ?.trim('_')
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: "OSF_SB_${nodeIdCounter + 1}"
+                if (_uiState.value.tags.none { it.name.equals(cleanTag, ignoreCase = true) }) {
+                    _uiState.update {
+                        it.copy(tags = it.tags + SandboxTagDef(cleanTag, SandboxTagKind.COIL_BOOL))
+                    }
+                }
+                OsfNode(nodeId, storageTag = cleanStorage, outputBitTag = cleanTag)
+            }
+            SandboxInputType.ONS -> {
+                val edgeTag = osrStorageTag?.trim()?.replace(Regex("[^A-Za-z0-9_]+"), "_")?.trim('_')
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: cleanTag
+                OnsNode(nodeId, tag = edgeTag)
+            }
             SandboxInputType.GRT -> GrtNode(nodeId, cleanTag, compareThreshold)
             SandboxInputType.LES -> LesNode(nodeId, cleanTag, compareThreshold)
             SandboxInputType.EQU -> EquNode(nodeId, cleanTag, compareThreshold)
@@ -1450,7 +2002,12 @@ class SandboxViewModel(
                 if (existing.id == nodeId) replacement else existing
             })
         }
-        val statusTag = (replacement as? OsrNode)?.let { "${it.storageTag} -> ${it.outputBitTag}" } ?: cleanTag
+        val statusTag = when (replacement) {
+            is OsrNode -> "${replacement.storageTag} -> ${replacement.outputBitTag}"
+            is OsfNode -> "${replacement.storageTag} -> ${replacement.outputBitTag}"
+            is OnsNode -> replacement.tag
+            else -> cleanTag
+        }
         _uiState.update {
             it.copy(
                 hasUnsavedChanges = true,
@@ -1469,7 +2026,11 @@ class SandboxViewModel(
         presetValue: Long = 1500L,
         movSourceTag: String? = null,
         mathSourceBTag: String? = null,
-        mathSourceBLiteral: Int = 1
+        mathSourceBLiteral: Int = 1,
+        sqoSteps: List<Int> = listOf(1, 2, 4, 8),
+        sqoMask: Int = 0xFF,
+        pidSpTag: String? = null,
+        pidCvTag: String? = null
     ) {
         hasUserEditedSinceInit = true
         val isMath = outputType in setOf(
@@ -1484,6 +2045,7 @@ class SandboxViewModel(
                 }
             }
 
+        val state = _uiState.value
         val updatedOut: OutputInstruction = when (outputType) {
             SandboxOutputType.OTE -> OteNode(outputId, cleanTag)
             SandboxOutputType.OTL -> OtlNode(outputId, cleanTag)
@@ -1517,6 +2079,51 @@ class SandboxViewModel(
                     destTag = cleanTag
                 )
             }
+            SandboxOutputType.JSR -> {
+                val sub = state.subroutines.firstOrNull {
+                    it.id == cleanTag || it.name.equals(cleanTag, ignoreCase = true)
+                }
+                JsrNode(
+                    id = outputId,
+                    targetRoutineId = sub?.id ?: cleanTag,
+                    targetRoutineName = sub?.name ?: cleanTag
+                )
+            }
+            SandboxOutputType.SBR -> SbrNode(outputId, cleanTag)
+            SandboxOutputType.LBL -> LblNode(outputId, cleanTag)
+            SandboxOutputType.JMP -> JmpNode(outputId, cleanTag)
+            SandboxOutputType.BSL -> BslNode(
+                id = outputId,
+                arrayTag = cleanTag,
+                bitTag = movSourceTag?.takeIf { it.isNotBlank() } ?: "Start_PB",
+                length = presetValue.toInt().coerceIn(4, 16)
+            )
+            SandboxOutputType.SQO -> SqoNode(
+                id = outputId,
+                sequencerTag = cleanTag,
+                destTag = mathSourceBTag?.takeIf { it.isNotBlank() } ?: "Step_No",
+                mask = sqoMask,
+                steps = sqoSteps.ifEmpty { listOf(1, 2, 4, 8) }
+            )
+            SandboxOutputType.FFL -> FflNode(
+                id = outputId,
+                fifoTag = cleanTag,
+                sourceTag = movSourceTag?.takeIf { it.isNotBlank() } ?: "AO_Pot_1",
+                capacity = presetValue.toInt().coerceIn(2, 16)
+            )
+            SandboxOutputType.FFU -> FfuNode(
+                id = outputId,
+                fifoTag = cleanTag,
+                destTag = mathSourceBTag?.takeIf { it.isNotBlank() } ?: "Step_No",
+                capacity = presetValue.toInt().coerceIn(2, 16)
+            )
+            SandboxOutputType.PID -> PidNode(
+                id = outputId,
+                loopTag = cleanTag,
+                pvTag = movSourceTag?.takeIf { it.isNotBlank() } ?: "Tank_Level_PV",
+                spTag = pidSpTag?.takeIf { it.isNotBlank() } ?: "AO_Pot_1",
+                cvTag = pidCvTag?.takeIf { it.isNotBlank() } ?: "Valve_CV"
+            )
         }
 
         val shouldRegisterBool = outputType in setOf(
@@ -1619,7 +2226,22 @@ class SandboxViewModel(
     fun stepSingleScan() {
         val currentEngine = engine ?: return
         val snap = currentEngine.stepScan(50L)
-        _uiState.update { it.copy(plcSnapshot = snap) }
+        _uiState.update { state ->
+            val channels = state.trendChannels.ifEmpty {
+                WaveformChannelExtractor.extractChannels(state.rungs, snap, state.program, maxChannels = 10)
+            }
+            val nextSamples = WaveformChannelExtractor.appendSample(
+                history = state.trendSamples,
+                channels = channels,
+                snapshot = snap,
+                maxHistory = WaveformChannelExtractor.MAX_TREND_SAMPLES
+            )
+            state.copy(
+                plcSnapshot = snap,
+                trendChannels = channels,
+                trendSamples = nextSamples
+            )
+        }
         evaluateGuidedMissionAndAwardXp()
     }
 
@@ -1680,6 +2302,7 @@ class SandboxViewModel(
                 analogValues = resetAnalogs,
                 intValues = resetInts,
                 forcedTags = emptyMap(),
+                trendSamples = emptyList(),
                 statusMessage = "PLC registers & forces reset"
             )
         }
@@ -1693,11 +2316,14 @@ class SandboxViewModel(
         SandboxWorkspaceSnapshot(
             programTitle = programTitle,
             tags = tags,
-            rungs = rungs,
+            rungs = mainRungs,
             analogValues = analogValues,
             inputStates = inputStates,
             forcedTags = forcedTags,
-            intValues = plcSnapshot.intTags.ifEmpty { intValues }
+            intValues = plcSnapshot.intTags.ifEmpty { intValues },
+            subroutines = subroutines,
+            activeRoutineId = activeRoutineId,
+            processModel = processModel
         )
 
     private fun scheduleDraftSave() {
@@ -1714,12 +2340,26 @@ class SandboxViewModel(
         }
     }
 
+    private fun SandboxUiState.withActiveRoutineRungs(updatedRungs: List<LadderRung>): SandboxUiState {
+        val reindexed = updatedRungs.mapIndexed { idx, r -> r.copy(index = idx) }
+        return if (activeRoutineId == LadderProgram.MAIN_ROUTINE_ID) {
+            copy(mainRungs = reindexed, highlightedRungIndex = null)
+        } else {
+            copy(
+                subroutines = subroutines.map { sub ->
+                    if (sub.id == activeRoutineId) sub.copy(rungs = reindexed) else sub
+                },
+                highlightedRungIndex = null
+            )
+        }
+    }
+
     private fun updateRung(index: Int, transform: (LadderRung) -> LadderRung) {
         _uiState.update { state ->
             val updated = state.rungs.mapIndexed { i, rung ->
                 if (i == index) transform(rung) else rung
             }
-            state.copy(rungs = updated)
+            state.withActiveRoutineRungs(updated)
         }
     }
 
@@ -1764,7 +2404,19 @@ class SandboxViewModel(
 
         engine = newEngine
         val snap = newEngine.stepScan(0L)
-        val issues = LadderLogicValidator.validate(state.rungs)
+        val issues = LadderLogicValidator.validateProgram(state.program)
+        val channels = WaveformChannelExtractor.extractChannels(
+            rungs = state.rungs,
+            snapshot = snap,
+            program = state.program,
+            maxChannels = 10
+        )
+        val initialSamples = WaveformChannelExtractor.appendSample(
+            history = emptyList(),
+            channels = channels,
+            snapshot = snap,
+            maxHistory = WaveformChannelExtractor.MAX_TREND_SAMPLES
+        )
         _uiState.update {
             it.copy(
                 plcSnapshot = snap,
@@ -1772,6 +2424,8 @@ class SandboxViewModel(
                 analogValues = nextAnalogs,
                 intValues = nextInts,
                 forcedTags = nextForces,
+                trendChannels = channels,
+                trendSamples = initialSamples,
                 validationIssues = issues
             )
         }
@@ -1786,7 +2440,7 @@ class SandboxViewModel(
         val missionId = state.activeMissionId ?: return
         val mission = GuidedSandboxMissionCatalog.findMission(missionId)
         val evaluation = mission.evaluate(
-            state.rungs,
+            state.mainRungs,
             state.plcSnapshot,
             state.validationIssues,
             state.selectedRungIndex
@@ -1836,7 +2490,22 @@ class SandboxViewModel(
                 delay(50L)
                 val currentEngine = engine ?: break
                 val snap = currentEngine.stepScan(50L)
-                _uiState.update { it.copy(plcSnapshot = snap) }
+                _uiState.update { state ->
+                    val channels = state.trendChannels.ifEmpty {
+                        WaveformChannelExtractor.extractChannels(state.rungs, snap, state.program, maxChannels = 10)
+                    }
+                    val nextSamples = WaveformChannelExtractor.appendSample(
+                        history = state.trendSamples,
+                        channels = channels,
+                        snapshot = snap,
+                        maxHistory = WaveformChannelExtractor.MAX_TREND_SAMPLES
+                    )
+                    state.copy(
+                        plcSnapshot = snap,
+                        trendChannels = channels,
+                        trendSamples = nextSamples
+                    )
+                }
                 if (_uiState.value.activeMissionId != null) {
                     evaluateGuidedMissionAndAwardXp()
                 }

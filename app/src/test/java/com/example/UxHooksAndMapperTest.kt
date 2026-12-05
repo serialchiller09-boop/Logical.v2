@@ -261,9 +261,17 @@ class UxHooksAndMapperTest {
 
         MachineScenario.entries.forEach { scenario ->
             vm.loadScenarioDemo(scenario)
-            val rungs = vm.uiState.value.rungs
+            val state = vm.uiState.value
+            val rungs = state.rungs
             assertTrue("Expected rungs for $scenario", rungs.isNotEmpty())
-            val errors = LadderLogicValidator.validate(rungs).filter {
+            val errors = LadderLogicValidator.validateProgram(
+                com.example.plc.LadderProgram(
+                    title = state.programTitle,
+                    rungs = rungs,
+                    subroutines = state.subroutines,
+                    processModel = state.processModel
+                )
+            ).filter {
                 it.severity == ValidationSeverity.ERROR
             }
             assertTrue("Expected zero validation errors for $scenario, got $errors", errors.isEmpty())

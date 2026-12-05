@@ -309,6 +309,8 @@ fun MachineVisualizerCard(
                             MachineVisualMode.TRAFFIC_SIGNAL -> drawTrafficScene(visualState, motionPhase)
                             MachineVisualMode.TIMER_STATION -> drawTimerRotorScene(visualState, motionPhase)
                             MachineVisualMode.PALLETIZER -> drawPalletizerScene(visualState, motionPhase)
+                            MachineVisualMode.TANK_FILL -> drawTankFillScene(visualState, motionPhase)
+                            MachineVisualMode.CNC_STATION -> drawCncStationScene(visualState, motionPhase)
                         }
                     }
                 }
@@ -882,6 +884,195 @@ private fun DrawScope.drawPalletizerScene(
             color = PanelAmber,
             radius = 5.dp.toPx(),
             center = Offset(size.width - 10.dp.toPx(), 10.dp.toPx())
+        )
+    }
+}
+
+private fun DrawScope.drawTankFillScene(
+    state: MachineVisualState,
+    phase: Float
+) {
+    val tankW = size.width * 0.44f
+    val tankH = size.height - 10.dp.toPx()
+    val tankLeft = size.width * 0.24f
+    val tankTop = 6.dp.toPx()
+
+    // Infeed pipe + proportional valve on left
+    val pipeY = tankTop + 14.dp.toPx()
+    drawLine(
+        color = RecessedRail,
+        start = Offset(8.dp.toPx(), pipeY),
+        end = Offset(tankLeft, pipeY),
+        strokeWidth = 6.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    if (state.controlOutput > 2f) {
+        drawLine(
+            color = IndustrialCyan,
+            start = Offset(8.dp.toPx(), pipeY),
+            end = Offset(tankLeft, pipeY),
+            strokeWidth = 3.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+    // Proportional valve actuator circle
+    val valveX = (tankLeft + 8.dp.toPx()) * 0.48f
+    drawCircle(
+        color = if (state.controlOutput > 2f) LogixGreen else ElevatedCard,
+        radius = 8.dp.toPx(),
+        center = Offset(valveX, pipeY)
+    )
+    drawCircle(
+        color = if (state.controlOutput > 2f) LogixGreen else BorderSlate,
+        radius = 8.dp.toPx(),
+        center = Offset(valveX, pipeY),
+        style = Stroke(width = 1.6.dp.toPx())
+    )
+
+    // Tank body + liquid level (PV) + dashed Setpoint (SP) line
+    drawRoundRect(
+        color = ElevatedCard,
+        topLeft = Offset(tankLeft, tankTop),
+        size = Size(tankW, tankH),
+        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+    )
+    val pvFrac = (state.processValue / 100f).coerceIn(0f, 1f)
+    if (pvFrac > 0.01f) {
+        val fillH = (tankH - 4.dp.toPx()) * pvFrac
+        drawRoundRect(
+            color = when {
+                state.hasFault -> PanelAmber
+                state.isDone -> LogixGreen.copy(alpha = 0.85f)
+                else -> IndustrialCyan.copy(alpha = 0.85f)
+            },
+            topLeft = Offset(tankLeft + 2.dp.toPx(), tankTop + tankH - 2.dp.toPx() - fillH),
+            size = Size(tankW - 4.dp.toPx(), fillH),
+            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+        )
+    }
+    // Setpoint marker line
+    val spFrac = (state.setpointValue / 100f).coerceIn(0f, 1f)
+    val spY = tankTop + tankH - 2.dp.toPx() - (tankH - 4.dp.toPx()) * spFrac
+    drawLine(
+        color = PanelAmber,
+        start = Offset(tankLeft - 4.dp.toPx(), spY),
+        end = Offset(tankLeft + tankW + 4.dp.toPx(), spY),
+        strokeWidth = 2.dp.toPx(),
+        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+    )
+    drawRoundRect(
+        color = if (state.hasFault) PanelAmber else if (state.isDone) LogixGreen else BorderSlate,
+        topLeft = Offset(tankLeft, tankTop),
+        size = Size(tankW, tankH),
+        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+        style = Stroke(width = 1.8.dp.toPx())
+    )
+
+    // Right CV output bar meter
+    val meterLeft = tankLeft + tankW + 16.dp.toPx()
+    val meterW = (size.width - meterLeft - 8.dp.toPx()).coerceAtLeast(18f)
+    drawRoundRect(
+        color = RecessedRail,
+        topLeft = Offset(meterLeft, tankTop + 6.dp.toPx()),
+        size = Size(meterW, tankH - 12.dp.toPx()),
+        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+    )
+    val cvFrac = (state.controlOutput / 100f).coerceIn(0f, 1f)
+    val cvH = (tankH - 12.dp.toPx()) * cvFrac
+    if (cvH > 2f) {
+        drawRoundRect(
+            color = LogixGreen,
+            topLeft = Offset(meterLeft, tankTop + tankH - 6.dp.toPx() - cvH),
+            size = Size(meterW, cvH),
+            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+        )
+    }
+    if (state.controlOutput > 2f && !state.hasFault) {
+        val dropY = pipeY + phase * (tankH - 18.dp.toPx())
+        drawCircle(
+            color = IndustrialCyan,
+            radius = 3.dp.toPx(),
+            center = Offset(tankLeft + 14.dp.toPx(), dropY)
+        )
+    }
+}
+
+private fun DrawScope.drawCncStationScene(
+    state: MachineVisualState,
+    phase: Float
+) {
+    // Worktable & Workpiece
+    val tableY = size.height * 0.78f
+    drawRoundRect(
+        color = RecessedRail,
+        topLeft = Offset(10.dp.toPx(), tableY),
+        size = Size(size.width * 0.6f, 10.dp.toPx()),
+        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+    )
+    val partX = 24.dp.toPx() + (if (state.spindleRunning) kotlin.math.sin(phase * 2f * PI.toFloat()) * 14.dp.toPx() else 0f)
+    drawRoundRect(
+        color = ElevatedCard,
+        topLeft = Offset(partX, tableY - 18.dp.toPx()),
+        size = Size(58.dp.toPx(), 16.dp.toPx()),
+        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+    )
+    drawRoundRect(
+        color = if (state.spindleRunning) LogixGreen else BorderSlate,
+        topLeft = Offset(partX, tableY - 18.dp.toPx()),
+        size = Size(58.dp.toPx(), 16.dp.toPx()),
+        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+        style = Stroke(width = 1.5.dp.toPx())
+    )
+
+    // Vertical Spindle Column & Rotating Cutter
+    val spindleX = size.width * 0.34f
+    val headBottom = size.height * 0.36f
+    drawRoundRect(
+        color = ElevatedCard,
+        topLeft = Offset(spindleX - 16.dp.toPx(), 4.dp.toPx()),
+        size = Size(32.dp.toPx(), headBottom - 4.dp.toPx()),
+        cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+    )
+    drawLine(
+        color = if (state.spindleRunning) LogixGreen else if (state.hasFault) PanelAmber else SteelMuted,
+        start = Offset(spindleX, headBottom),
+        end = Offset(spindleX, tableY - 22.dp.toPx()),
+        strokeWidth = 5.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    // Coolant spray jet
+    if (state.coolantActive) {
+        drawLine(
+            color = IndustrialCyan,
+            start = Offset(spindleX - 18.dp.toPx(), headBottom + 4.dp.toPx()),
+            end = Offset(spindleX - 3.dp.toPx(), tableY - 19.dp.toPx()),
+            strokeWidth = 2.dp.toPx()
+        )
+    }
+
+    // 4-pocket Tool Turret Carousel on right
+    val turretCenter = Offset(size.width * 0.80f, size.height * 0.50f)
+    val turretR = (size.height * 0.38f).coerceAtLeast(18.dp.toPx())
+    drawCircle(
+        color = ElevatedCard,
+        radius = turretR,
+        center = turretCenter
+    )
+    drawCircle(
+        color = BorderSlate,
+        radius = turretR,
+        center = turretCenter,
+        style = Stroke(width = 1.8.dp.toPx())
+    )
+    for (slot in 1..4) {
+        val theta = ((slot - 1) * (PI / 2.0)).toFloat()
+        val px = turretCenter.x + cos(theta) * (turretR * 0.62f)
+        val py = turretCenter.y + sin(theta) * (turretR * 0.62f)
+        val isActiveTool = ((state.currentToolSlot - 1) % 4) + 1 == slot
+        drawCircle(
+            color = if (isActiveTool) IndustrialCyan else RecessedRail,
+            radius = 5.dp.toPx(),
+            center = Offset(px, py)
         )
     }
 }

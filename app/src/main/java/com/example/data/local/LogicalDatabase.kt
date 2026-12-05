@@ -14,9 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UserStatsEntity::class,
         SavedProgramEntity::class,
         SandboxDraftEntity::class,
-        ChallengeProgressEntity::class
+        ChallengeProgressEntity::class,
+        ExamAttemptEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class LogicalDatabase : RoomDatabase() {
@@ -72,6 +73,27 @@ abstract class LogicalDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exam_attempts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `examId` TEXT NOT NULL,
+                        `examTitle` TEXT NOT NULL,
+                        `scorePercent` INTEGER NOT NULL,
+                        `correctCount` INTEGER NOT NULL,
+                        `totalCount` INTEGER NOT NULL,
+                        `passed` INTEGER NOT NULL,
+                        `durationSeconds` INTEGER NOT NULL,
+                        `timedOut` INTEGER NOT NULL,
+                        `completedAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): LogicalDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -79,7 +101,7 @@ abstract class LogicalDatabase : RoomDatabase() {
                     LogicalDatabase::class.java,
                     "logical_plc.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

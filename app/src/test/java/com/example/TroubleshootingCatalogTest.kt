@@ -38,10 +38,11 @@ class TroubleshootingCatalogTest {
 
     @Test
     fun `every faulty starter program fails verification before repair`() {
-        assertEquals(9, TroubleshootingCatalog.challenges.size)
+        assertEquals(12, TroubleshootingCatalog.challenges.size)
 
         TroubleshootingCatalog.challenges.forEach { challenge ->
-            val result = challenge.verifyFix(challenge.faultyProgram.rungs, challenge.ioControls)
+            val result = challenge.verifyProgram?.invoke(challenge.faultyProgram, challenge.ioControls)
+                ?: challenge.verifyFix(challenge.faultyProgram.rungs, challenge.ioControls)
             assertFalse(
                 "Faulty starter for ${challenge.id} unexpectedly passed verification",
                 result.passed
@@ -50,7 +51,7 @@ class TroubleshootingCatalogTest {
     }
 
     @Test
-    fun `repairing all 9 fault challenges via TroubleshootingViewModel passes verification`() {
+    fun `repairing all 12 fault challenges via TroubleshootingViewModel passes verification`() {
         val vm = TroubleshootingViewModel()
         if (vm.uiState.value.isScanning) vm.toggleScanning()
 
@@ -135,6 +136,27 @@ class TroubleshootingCatalogTest {
         assertTrue(vm.uiState.value.plcSnapshot.boolTags["Relief_Valve"] == true)
         assertTrue(vm.verifyCurrentFix().passed)
 
-        assertEquals(9, vm.uiState.value.solvedChallengeIds.size)
+        // 10. tr_tank_pid_interlock: flip Rung 0 Stop_NC to XIC and raise Rung 2 Hi_Level GRT to 80
+        vm.loadChallenge("tr_tank_pid_interlock")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        vm.toggleContactPolarity(0, "tr_pid_2")
+        vm.updateCompareParams(2, "tr_pid_grt", 80)
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 11. tr_cnc_subroutine_call: retarget Rung 0 JSR to ToolChange and flip Rung 1 Tool_Ready to XIC
+        vm.loadChallenge("tr_cnc_subroutine_call")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        vm.updateOutputTag(0, "tr_cnc_jsr", "ToolChange")
+        vm.toggleContactPolarity(1, "tr_cnc_4")
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        // 12. tr_bsl_reject_pulse: drive Rung 1 BSL with Shift_Pulse and flip Rung 2 Reject_SR.3 to XIC
+        vm.loadChallenge("tr_bsl_reject_pulse")
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        vm.updateInputTag(1, "tr_bsl_2", "Shift_Pulse")
+        vm.toggleContactPolarity(2, "tr_bsl_3")
+        assertTrue(vm.verifyCurrentFix().passed)
+
+        assertEquals(12, vm.uiState.value.solvedChallengeIds.size)
     }
 }

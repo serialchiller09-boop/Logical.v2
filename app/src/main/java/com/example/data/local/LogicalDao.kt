@@ -65,4 +65,13 @@ interface LogicalDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertChallengeProgress(progress: ChallengeProgressEntity)
+
+    @Query("SELECT * FROM exam_attempts ORDER BY completedAtMillis DESC")
+    fun observeExamAttempts(): Flow<List<ExamAttemptEntity>>
+
+    @Query("SELECT * FROM exam_attempts WHERE examId = :examId ORDER BY completedAtMillis DESC")
+    suspend fun getExamAttemptsForExam(examId: String): List<ExamAttemptEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExamAttempt(attempt: ExamAttemptEntity): Long
 }

@@ -6,30 +6,43 @@ import com.example.data.curriculum.TroubleshootingCatalog
 import com.example.data.curriculum.TroubleshootingChallenge
 import com.example.data.curriculum.TroubleshootingVerificationResult
 import com.example.data.repository.ProgressRepository
+import com.example.plc.BslNode
 import com.example.plc.CtdNode
 import com.example.plc.CtuNode
 import com.example.plc.EquNode
+import com.example.plc.FflNode
+import com.example.plc.FfuNode
 import com.example.plc.GrtNode
+import com.example.plc.JmpNode
+import com.example.plc.JsrNode
 import com.example.plc.LadderLogicValidator
 import com.example.plc.LadderNode
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LadderValidationIssue
+import com.example.plc.LblNode
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MathNode
 import com.example.plc.MathOp
 import com.example.plc.MovNode
+import com.example.plc.OnsNode
+import com.example.plc.OsfNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
 import com.example.plc.OtuNode
 import com.example.plc.OutputInstruction
 import com.example.plc.ParallelBranchNode
+import com.example.plc.PidNode
+import com.example.plc.PlcRoutine
 import com.example.plc.PlcScanEngine
 import com.example.plc.PlcSnapshot
+import com.example.plc.ProcessPlantModel
 import com.example.plc.ResNode
 import com.example.plc.RtoNode
+import com.example.plc.SbrNode
+import com.example.plc.SqoNode
 import com.example.plc.TofNode
 import com.example.plc.TonNode
 import com.example.plc.XicNode
@@ -57,13 +70,16 @@ enum class RepairOutputType(val mnemonic: String) {
     ADD("ADD"),
     SUB("SUB"),
     MUL("MUL"),
-    DIV("DIV")
+    DIV("DIV"),
+    JSR("JSR")
 }
 
 data class TroubleshootingUiState(
     val challenges: List<TroubleshootingChallenge> = TroubleshootingCatalog.challenges,
     val activeChallenge: TroubleshootingChallenge = TroubleshootingCatalog.challenges.first(),
     val rungs: List<LadderRung> = TroubleshootingCatalog.challenges.first().faultyProgram.rungs,
+    val subroutines: List<PlcRoutine> = TroubleshootingCatalog.challenges.first().faultyProgram.subroutines,
+    val processModel: ProcessPlantModel = TroubleshootingCatalog.challenges.first().faultyProgram.processModel,
     val selectedRungIndex: Int = 0,
     val inputStates: Map<String, Boolean> = emptyMap(),
     val analogValues: Map<String, Int> = emptyMap(),
@@ -107,14 +123,22 @@ class TroubleshootingViewModel(
             rung.copy(index = idx)
         }
         val initialInputs = challenge.ioControls.associate { it.tag to it.initialState }
+        val programForValidation = LadderProgram(
+            title = challenge.faultyProgram.title,
+            rungs = initialRungs,
+            subroutines = challenge.faultyProgram.subroutines,
+            processModel = challenge.faultyProgram.processModel
+        )
         _uiState.update { state ->
             state.copy(
                 activeChallenge = challenge,
                 rungs = initialRungs,
+                subroutines = challenge.faultyProgram.subroutines,
+                processModel = challenge.faultyProgram.processModel,
                 selectedRungIndex = 0,
                 inputStates = initialInputs,
                 analogValues = challenge.analogValues,
-                validationIssues = LadderLogicValidator.validate(initialRungs),
+                validationIssues = LadderLogicValidator.validateProgram(programForValidation),
                 isScanning = true,
                 hintVisible = false,
                 attemptCount = 0,
@@ -132,13 +156,21 @@ class TroubleshootingViewModel(
             rung.copy(index = idx)
         }
         val initialInputs = challenge.ioControls.associate { it.tag to it.initialState }
+        val programForValidation = LadderProgram(
+            title = challenge.faultyProgram.title,
+            rungs = initialRungs,
+            subroutines = challenge.faultyProgram.subroutines,
+            processModel = challenge.faultyProgram.processModel
+        )
         _uiState.update { state ->
             state.copy(
                 rungs = initialRungs,
+                subroutines = challenge.faultyProgram.subroutines,
+                processModel = challenge.faultyProgram.processModel,
                 selectedRungIndex = 0,
                 inputStates = initialInputs,
                 analogValues = challenge.analogValues,
-                validationIssues = LadderLogicValidator.validate(initialRungs),
+                validationIssues = LadderLogicValidator.validateProgram(programForValidation),
                 verificationResult = null,
                 statusMessage = "Restored original faulty circuit"
             )
@@ -252,6 +284,8 @@ class TroubleshootingViewModel(
                                 is EquNode -> node.copy(tag = cleanTag)
                                 is LimNode -> node.copy(tag = cleanTag)
                                 is OsrNode -> node.copy(outputBitTag = cleanTag)
+                                is OsfNode -> node.copy(outputBitTag = cleanTag)
+                                is OnsNode -> node.copy(tag = cleanTag)
                                 is ParallelBranchNode, is OutputInstruction -> node
                             }
                         }
@@ -479,11 +513,17 @@ class TroubleshootingViewModel(
             .filterIndexed { idx, _ -> idx != rungIndex }
             .mapIndexed { idx, rung -> rung.copy(index = idx) }
         val nextSelected = rungIndex.coerceIn(0, reindexed.lastIndex)
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            val validatedProgram = LadderProgram(
+                title = state.activeChallenge.faultyProgram.title,
+                rungs = reindexed,
+                subroutines = state.subroutines,
+                processModel = state.processModel
+            )
+            state.copy(
                 rungs = reindexed,
                 selectedRungIndex = nextSelected,
-                validationIssues = LadderLogicValidator.validate(reindexed),
+                validationIssues = LadderLogicValidator.validateProgram(validatedProgram),
                 verificationResult = null,
                 statusMessage = "Deleted Rung ${rungIndex.toString().padStart(4, '0')}"
             )
@@ -494,7 +534,20 @@ class TroubleshootingViewModel(
     fun verifyCurrentFix(): TroubleshootingVerificationResult {
         val state = _uiState.value
         val challenge = state.activeChallenge
-        val result = challenge.verifyFix(state.rungs, challenge.ioControls)
+        val result = challenge.verifyProgram?.invoke(
+            LadderProgram(
+                title = challenge.faultyProgram.title,
+                rungs = state.rungs,
+                subroutines = state.subroutines,
+                initialBoolTags = challenge.faultyProgram.initialBoolTags,
+                initialTimers = challenge.faultyProgram.initialTimers,
+                initialCounters = challenge.faultyProgram.initialCounters,
+                initialAnalogTags = challenge.faultyProgram.initialAnalogTags,
+                initialIntTags = challenge.faultyProgram.initialIntTags,
+                processModel = state.processModel
+            ),
+            challenge.ioControls
+        ) ?: challenge.verifyFix(state.rungs, challenge.ioControls)
         val nextAttempts = state.attemptCount + 1
 
         _uiState.update { current ->
@@ -535,9 +588,15 @@ class TroubleshootingViewModel(
     ) {
         val updated = transform(_uiState.value.rungs).mapIndexed { idx, r -> r.copy(index = idx) }
         _uiState.update { state ->
+            val validatedProgram = LadderProgram(
+                title = state.activeChallenge.faultyProgram.title,
+                rungs = updated,
+                subroutines = state.subroutines,
+                processModel = state.processModel
+            )
             state.copy(
                 rungs = updated,
-                validationIssues = LadderLogicValidator.validate(updated),
+                validationIssues = LadderLogicValidator.validateProgram(validatedProgram),
                 verificationResult = null,
                 statusMessage = status
             )
@@ -610,6 +669,23 @@ class TroubleshootingViewModel(
             is ResNode -> existing.copy(tag = newTag)
             is MovNode -> existing.copy(destTag = newTag)
             is MathNode -> existing.copy(destTag = newTag)
+            is JsrNode -> {
+                val matched = _uiState.value.subroutines.firstOrNull {
+                    it.id.equals(newTag, ignoreCase = true) || it.name.equals(newTag, ignoreCase = true)
+                }
+                existing.copy(
+                    targetRoutineId = matched?.id ?: newTag,
+                    targetRoutineName = matched?.name ?: newTag
+                )
+            }
+            is SbrNode -> existing.copy(routineName = newTag)
+            is LblNode -> existing.copy(labelName = newTag)
+            is JmpNode -> existing.copy(targetLabel = newTag)
+            is BslNode -> existing.copy(arrayTag = newTag)
+            is SqoNode -> existing.copy(destTag = newTag)
+            is FflNode -> existing.copy(fifoTag = newTag)
+            is FfuNode -> existing.copy(fifoTag = newTag)
+            is PidNode -> existing.copy(loopTag = newTag)
         }
     }
 
@@ -634,6 +710,12 @@ class TroubleshootingViewModel(
         RepairOutputType.SUB -> MathNode(id, MathOp.SUB, sourceATag = "AO_Pot_1", sourceALiteral = 0, sourceBTag = null, sourceBLiteral = 10, destTag = tag)
         RepairOutputType.MUL -> MathNode(id, MathOp.MUL, sourceATag = "AO_Pot_1", sourceALiteral = 0, sourceBTag = null, sourceBLiteral = 2, destTag = tag)
         RepairOutputType.DIV -> MathNode(id, MathOp.DIV, sourceATag = "AO_Pot_1", sourceALiteral = 0, sourceBTag = null, sourceBLiteral = 2, destTag = tag)
+        RepairOutputType.JSR -> {
+            val matched = _uiState.value.subroutines.firstOrNull {
+                it.id.equals(tag, ignoreCase = true) || it.name.equals(tag, ignoreCase = true)
+            }
+            JsrNode(id, targetRoutineId = matched?.id ?: tag, targetRoutineName = matched?.name ?: tag)
+        }
     }
 
     private fun rebuildEngine() {
@@ -643,11 +725,13 @@ class TroubleshootingViewModel(
         val program = LadderProgram(
             title = challenge.faultyProgram.title,
             rungs = state.rungs,
+            subroutines = state.subroutines,
             initialBoolTags = challenge.faultyProgram.initialBoolTags,
             initialTimers = challenge.faultyProgram.initialTimers,
             initialCounters = challenge.faultyProgram.initialCounters,
             initialAnalogTags = effectiveAnalogs,
-            initialIntTags = challenge.faultyProgram.initialIntTags
+            initialIntTags = challenge.faultyProgram.initialIntTags,
+            processModel = state.processModel
         )
         val engine = PlcScanEngine(program, challenge.ioControls)
         state.inputStates.forEach { (tag, value) -> engine.setInputTag(tag, value) }

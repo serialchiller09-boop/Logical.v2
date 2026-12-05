@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CallSplit
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -83,27 +86,38 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.curriculum.TroubleshootingVerificationResult
+import com.example.plc.BslNode
 import com.example.plc.CtdNode
 import com.example.plc.CtuNode
 import com.example.plc.EquNode
+import com.example.plc.FflNode
+import com.example.plc.FfuNode
 import com.example.plc.GrtNode
+import com.example.plc.JmpNode
+import com.example.plc.JsrNode
 import com.example.plc.LadderNode
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
+import com.example.plc.LblNode
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MachineScenario
 import com.example.plc.MathNode
 import com.example.plc.MathOp
 import com.example.plc.MovNode
+import com.example.plc.OnsNode
+import com.example.plc.OsfNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
 import com.example.plc.OtuNode
 import com.example.plc.OutputInstruction
 import com.example.plc.ParallelBranchNode
+import com.example.plc.PidNode
 import com.example.plc.ResNode
 import com.example.plc.RtoNode
+import com.example.plc.SbrNode
+import com.example.plc.SqoNode
 import com.example.plc.TofNode
 import com.example.plc.TonNode
 import com.example.plc.XicNode
@@ -112,6 +126,7 @@ import com.example.ui.components.IoControlDeck
 import com.example.ui.components.LadderCanvasCard
 import com.example.ui.components.MachineVisualizerCard
 import com.example.ui.components.ScanDiagnosticsPanel
+import com.example.ui.components.summarizeForScan
 import com.example.ui.theme.BorderSlate
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.FaultRed
@@ -145,6 +160,9 @@ private fun defaultScenarioForChallenge(challengeId: String): MachineScenario = 
     "tr_stuck_step_sequencer" -> MachineScenario.BOTTLING_LINE
     "tr_inverted_lim_alarm" -> MachineScenario.CONVEYOR
     "tr_math_scaling_bug" -> MachineScenario.BOTTLING_LINE
+    "tr_tank_pid_interlock" -> MachineScenario.TANK_FILL
+    "tr_cnc_subroutine_call" -> MachineScenario.CNC_STATION
+    "tr_bsl_reject_pulse" -> MachineScenario.SORTING_DIVERTER
     else -> MachineScenario.AUTO
 }
 
@@ -322,42 +340,83 @@ fun TroubleshootingScreen(
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             if (activeSubTab == TroubleshootingSubTab.FIX_CIRCUIT) {
-                // Challenge selector chips
+                val activeChallengeIdx = state.challenges.indexOfFirst { it.id == activeChallenge.id }.coerceAtLeast(0)
+                var showTicketDetails by remember(activeChallenge.id) { mutableStateOf(false) }
+
+                // Quick Prev/Next + Compact Challenge Selector Chips
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    state.challenges.forEachIndexed { idx, ch ->
-                        val selected = ch.id == activeChallenge.id
-                        val isSolved = ch.id in state.solvedChallengeIds
-                        FilterChip(
-                            selected = selected,
-                            onClick = { viewModel.loadChallenge(ch.id) },
-                            leadingIcon = if (isSolved) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = "Solved",
-                                        tint = LogixGreen,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null,
-                            label = { Text("${idx + 1}. ${ch.title}", maxLines = 1) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = IndustrialCyanDim,
-                                selectedLabelColor = IndustrialCyan,
-                                containerColor = GunmetalSurface,
-                                labelColor = if (isSolved) LogixGreen else SteelMuted
-                            ),
-                            modifier = Modifier.testTag("challenge_chip_${ch.id}")
+                    IconButton(
+                        onClick = {
+                            if (activeChallengeIdx > 0) {
+                                viewModel.loadChallenge(state.challenges[activeChallengeIdx - 1].id)
+                            }
+                        },
+                        enabled = activeChallengeIdx > 0,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Previous fault",
+                            tint = if (activeChallengeIdx > 0) OffWhiteText else SteelMuted.copy(alpha = 0.35f)
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        state.challenges.forEachIndexed { idx, ch ->
+                            val selected = ch.id == activeChallenge.id
+                            val isSolved = ch.id in state.solvedChallengeIds
+                            FilterChip(
+                                selected = selected,
+                                onClick = { viewModel.loadChallenge(ch.id) },
+                                leadingIcon = if (isSolved) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = "Solved",
+                                            tint = LogixGreen,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                } else null,
+                                label = { Text("${idx + 1}. ${ch.title}", maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IndustrialCyanDim,
+                                    selectedLabelColor = IndustrialCyan,
+                                    containerColor = GunmetalSurface,
+                                    labelColor = if (isSolved) LogixGreen else SteelMuted
+                                ),
+                                modifier = Modifier.testTag("challenge_chip_${ch.id}")
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            if (activeChallengeIdx < state.challenges.lastIndex) {
+                                viewModel.loadChallenge(state.challenges[activeChallengeIdx + 1].id)
+                            }
+                        },
+                        enabled = activeChallengeIdx < state.challenges.lastIndex,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Next fault",
+                            tint = if (activeChallengeIdx < state.challenges.lastIndex) OffWhiteText else SteelMuted.copy(alpha = 0.35f)
                         )
                     }
                 }
 
-                // Clear Shift Ticket Goal Card
+                // Compact Visual Shift Ticket Card
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = GunmetalSurface,
@@ -411,49 +470,63 @@ fun TroubleshootingScreen(
                             border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.5f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(8.dp)) {
-                                Text(
-                                    text = "GOAL: ${activeChallenge.expectedBehavior}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OffWhiteText
-                                )
-                            }
+                            Text(
+                                text = "FIX GOAL: ${summarizeForScan(activeChallenge.expectedBehavior, 108)}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = OffWhiteText,
+                                modifier = Modifier.padding(8.dp)
+                            )
                         }
-
-                        Text(
-                            text = "Symptom: ${activeChallenge.symptom}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
 
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            OutlinedButton(
-                                onClick = viewModel::toggleHint,
-                                border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.6f)),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("troubleshooting_hint_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Lightbulb,
-                                    contentDescription = null,
-                                    tint = PanelAmber,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (state.hintVisible) "Hide Hint" else "Hint",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = PanelAmber
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = viewModel::toggleHint,
+                                    border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.6f)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("troubleshooting_hint_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lightbulb,
+                                        contentDescription = null,
+                                        tint = PanelAmber,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (state.hintVisible) "Hide Hint" else "Hint",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PanelAmber
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showTicketDetails = !showTicketDetails },
+                                    border = BorderStroke(1.dp, BorderSlate),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = null,
+                                        tint = IndustrialCyan,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (showTicketDetails) "Hide Details" else "Details",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IndustrialCyan
+                                    )
+                                }
                             }
 
                             if (activeChallenge.id in state.solvedChallengeIds) {
@@ -478,6 +551,31 @@ fun TroubleshootingScreen(
                                             color = LogixGreen
                                         )
                                     }
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showTicketDetails) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ObsidianBg,
+                                border = BorderStroke(1.dp, BorderSlate),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Symptom: ${activeChallenge.symptom}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SteelMuted
+                                    )
+                                    Text(
+                                        text = "Full Goal: ${activeChallenge.expectedBehavior}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OffWhiteText
+                                    )
                                 }
                             }
                         }
@@ -515,7 +613,9 @@ fun TroubleshootingScreen(
                 LadderCanvasCard(
                     program = LadderProgram(
                         title = activeChallenge.faultyProgram.title,
-                        rungs = state.rungs
+                        rungs = state.rungs,
+                        subroutines = state.subroutines,
+                        processModel = state.processModel
                     ),
                     snapshot = state.plcSnapshot,
                     selectedRungIndex = state.selectedRungIndex,
@@ -526,6 +626,34 @@ fun TroubleshootingScreen(
                     },
                     validationIssues = state.validationIssues
                 )
+
+                if (state.subroutines.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ElevatedCard,
+                        border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Text(
+                                text = "PROGRAM SUBROUTINES (${state.subroutines.size})",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = IndustrialCyan
+                            )
+                            state.subroutines.forEach { sub ->
+                                val active = sub.id in state.plcSnapshot.executedRoutineIds
+                                Text(
+                                    text = "${sub.name} (${sub.rungs.size} rung${if (sub.rungs.size == 1) "" else "s"}) — ${if (active) "CALLED THIS SCAN" else "IDLE (awaiting JSR)"}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = if (active) LogixGreen else SteelMuted
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // Targeted Fault Repair Editor for selected rung
                 if (selectedRung != null) {
@@ -903,7 +1031,7 @@ fun TroubleshootingScreen(
                         }
                     } else {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(0, 10, 20, 30, 50, 75).forEach { preset ->
+                            listOf(0, 10, 20, 30, 50, 75, 80).forEach { preset ->
                                 FilterChip(
                                     selected = parsedVal == preset,
                                     onClick = { valText = preset.toString() },
@@ -1836,6 +1964,15 @@ private fun FaultRepairEditorCard(
                                     text = when (out) {
                                         is MovNode -> "${out.sourceTag ?: out.sourceLiteral} → ${out.destTag}"
                                         is MathNode -> "${out.sourceATag ?: out.sourceALiteral} ${out.op.symbol} ${out.sourceBTag ?: out.sourceBLiteral} → ${out.destTag}"
+                                        is JsrNode -> "-> ${out.targetRoutineName}"
+                                        is SbrNode -> out.routineName
+                                        is LblNode -> out.labelName
+                                        is JmpNode -> "-> ${out.targetLabel}"
+                                        is BslNode -> "${out.arrayTag} [${out.bitTag}, ${out.length}]"
+                                        is SqoNode -> "${out.destTag} [${out.steps.size} steps]"
+                                        is FflNode -> "${out.sourceTag} -> ${out.fifoTag}"
+                                        is FfuNode -> "${out.fifoTag} -> ${out.destTag}"
+                                        is PidNode -> "${out.loopTag} (${out.pvTag}/${out.spTag})"
                                         else -> out.tag
                                     },
                                     style = MaterialTheme.typography.labelMedium.copy(
@@ -2044,6 +2181,8 @@ private fun flattenEditableInputs(nodes: List<LadderNode>): List<FlattenedEditab
                 is XicNode -> result += FlattenedEditableInput(node.id, "XIC", node.tag, inBranch, isPolarityFlippable = true)
                 is XioNode -> result += FlattenedEditableInput(node.id, "XIO", node.tag, inBranch, isPolarityFlippable = true)
                 is OsrNode -> result += FlattenedEditableInput(node.id, "OSR", node.outputBitTag, inBranch, isPolarityFlippable = false)
+                is OsfNode -> result += FlattenedEditableInput(node.id, "OSF", node.outputBitTag, inBranch, isPolarityFlippable = false)
+                is OnsNode -> result += FlattenedEditableInput(node.id, "ONS", node.tag, inBranch, isPolarityFlippable = false)
                 is GrtNode -> result += FlattenedEditableInput(node.id, "GRT>${node.threshold}", node.tag, inBranch, isPolarityFlippable = false, isNumericCompare = true)
                 is LesNode -> result += FlattenedEditableInput(node.id, "LES<${node.threshold}", node.tag, inBranch, isPolarityFlippable = false, isNumericCompare = true)
                 is EquNode -> result += FlattenedEditableInput(node.id, "EQU=${node.compareValue}", node.tag, inBranch, isPolarityFlippable = false, isNumericCompare = true)
@@ -2069,4 +2208,13 @@ private fun outputMnemonic(out: OutputInstruction): String = when (out) {
     is ResNode -> "RES"
     is MovNode -> "MOV"
     is MathNode -> out.op.mnemonic
+    is JsrNode -> "JSR"
+    is SbrNode -> "SBR"
+    is LblNode -> "LBL"
+    is JmpNode -> "JMP"
+    is BslNode -> "BSL"
+    is SqoNode -> "SQO"
+    is FflNode -> "FFL"
+    is FfuNode -> "FFU"
+    is PidNode -> "PID"
 }

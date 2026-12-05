@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -68,7 +71,11 @@ import com.example.data.curriculum.KnowledgeTemplate
 import com.example.data.curriculum.KnowledgeTemplateCatalog
 import com.example.data.curriculum.KnowledgeTemplateCategory
 import com.example.plc.PlcScanEngine
+import com.example.ui.components.ExpandableDetailsBlock
 import com.example.ui.components.LadderCanvasCard
+import com.example.ui.components.ScannableBulletList
+import com.example.ui.components.extractBulletPoints
+import com.example.ui.components.summarizeForScan
 import com.example.ui.theme.BorderSlate
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.GunmetalSurface
@@ -528,9 +535,11 @@ fun KnowledgeBankScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = concept.summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SteelMuted
+                            text = summarizeForScan(concept.summary, 92),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteelMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -545,17 +554,20 @@ fun KnowledgeBankScreen(
             template.analogValues.forEach { (tag, pct) -> engine.setAnalogTag(tag, pct) }
             engine.stepScan(0L)
         }
+        var showWalkthrough by remember(template.id) { mutableStateOf(false) }
+        var showTagGuide by remember(template.id) { mutableStateOf(false) }
+
         ModalBottomSheet(
             onDismissRequest = { studiedTemplate = null },
             sheetState = sheetState,
             containerColor = GunmetalSurface
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -578,7 +590,7 @@ fun KnowledgeBankScreen(
                         Column {
                             Text(
                                 text = template.title,
-                                style = MaterialTheme.typography.headlineSmall,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                 color = OffWhiteText
                             )
                             Text(
@@ -591,121 +603,171 @@ fun KnowledgeBankScreen(
                 }
 
                 Text(
-                    text = template.summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = OffWhiteText
+                    text = summarizeForScan(template.summary, 110),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SteelMuted
                 )
 
-                // Visual Ladder Diagram Preview
+                // Visual Ladder Diagram FIRST
                 LadderCanvasCard(
                     program = template.program,
                     snapshot = previewSnapshot
                 )
 
-                Text(
-                    text = "Scan-by-Scan Walkthrough",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = IndustrialCyan
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    template.studyWalkthrough.forEachIndexed { index, stepText ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = RecessedRail,
-                            border = BorderStroke(1.dp, BorderSlate),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(10.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = LogixGreenDim
-                                ) {
-                                    Text(
-                                        text = "${index + 1}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = LogixGreen,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Text(
-                                    text = stepText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OffWhiteText
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = "I/O & Tag Architecture",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = IndustrialCyan
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    template.tagGuide.forEach { tagInfo ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = ElevatedCard,
-                            border = BorderStroke(1.dp, BorderSlate),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = tagInfo.tag,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = OffWhiteText
-                                    )
-                                    Text(
-                                        text = tagInfo.role,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SteelMuted
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = ObsidianBg
-                                ) {
-                                    Text(
-                                        text = tagInfo.kind.shortCode,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = IndustrialCyan,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = PanelAmberDim.copy(alpha = 0.7f),
+                    color = PanelAmberDim.copy(alpha = 0.65f),
                     border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.padding(11.dp)) {
                         Text(
-                            text = "Common Field Mistake",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = "Watch Out",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = PanelAmber
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = template.commonMistake,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = summarizeForScan(template.commonMistake, 120),
+                            style = MaterialTheme.typography.bodySmall,
                             color = OffWhiteText
                         )
+                    }
+                }
+
+                // Collapsible Scan-by-Scan Walkthrough
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = RecessedRail,
+                    border = BorderStroke(1.dp, BorderSlate),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showWalkthrough = !showWalkthrough }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "Step-by-Step Walkthrough (${template.studyWalkthrough.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = IndustrialCyan
+                        )
+                        Icon(
+                            imageVector = if (showWalkthrough) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = "Toggle Walkthrough",
+                            tint = IndustrialCyan
+                        )
+                    }
+                }
+                AnimatedVisibility(visible = showWalkthrough) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        template.studyWalkthrough.forEachIndexed { index, stepText ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = RecessedRail,
+                                border = BorderStroke(1.dp, BorderSlate),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = LogixGreenDim
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = LogixGreen,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = stepText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OffWhiteText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Collapsible Tag Guide
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = RecessedRail,
+                    border = BorderStroke(1.dp, BorderSlate),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showTagGuide = !showTagGuide }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "I/O & Tag Map (${template.tagGuide.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = IndustrialCyan
+                        )
+                        Icon(
+                            imageVector = if (showTagGuide) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = "Toggle Tag Map",
+                            tint = IndustrialCyan
+                        )
+                    }
+                }
+                AnimatedVisibility(visible = showTagGuide) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        template.tagGuide.forEach { tagInfo ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ElevatedCard,
+                                border = BorderStroke(1.dp, BorderSlate),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tagInfo.tag,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = OffWhiteText
+                                        )
+                                        Text(
+                                            text = tagInfo.role,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SteelMuted
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = ObsidianBg
+                                    ) {
+                                        Text(
+                                            text = tagInfo.kind.shortCode,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = IndustrialCyan,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -805,16 +867,23 @@ fun KnowledgeBankScreen(
                     )
                 }
 
+                val behaviorBullets = remember(concept.id) { extractBulletPoints(concept.scanBehavior, 3) }
                 Text(
-                    text = "Scan Behavior",
+                    text = "How It Scans",
                     style = MaterialTheme.typography.titleSmall,
                     color = IndustrialCyan
                 )
-                Text(
-                    text = concept.scanBehavior,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = OffWhiteText
+                ScannableBulletList(
+                    bullets = behaviorBullets,
+                    accent = IndustrialCyan
                 )
+                if (concept.scanBehavior.length > 130) {
+                    ExpandableDetailsBlock(
+                        collapsedLabel = "Full reference notes",
+                        expandedLabel = "Hide notes",
+                        fullText = concept.scanBehavior
+                    )
+                }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -824,14 +893,14 @@ fun KnowledgeBankScreen(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "Common Field Pitfall",
+                            text = "Watch Out",
                             style = MaterialTheme.typography.titleSmall,
                             color = PanelAmber
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = concept.commonPitfall,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = summarizeForScan(concept.commonPitfall, 120),
+                            style = MaterialTheme.typography.bodySmall,
                             color = OffWhiteText
                         )
                     }
@@ -933,21 +1002,25 @@ private fun TemplateLibraryCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = template.summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = SteelMuted
+                text = summarizeForScan(template.summary, 86),
+                style = MaterialTheme.typography.bodySmall,
+                color = SteelMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val visibleTags = template.tagGuide.take(3)
+            val overflowTagsCount = (template.tagGuide.size - visibleTags.size).coerceAtLeast(0)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                template.tagGuide.forEach { tag ->
+                visibleTags.forEach { tag ->
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = ObsidianBg,
@@ -961,9 +1034,23 @@ private fun TemplateLibraryCard(
                         )
                     }
                 }
+                if (overflowTagsCount > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = RecessedRail,
+                        border = BorderStroke(1.dp, BorderSlate)
+                    ) {
+                        Text(
+                            text = "+$overflowTagsCount tags",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = SteelMuted,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1018,7 +1105,7 @@ private fun TemplateLibraryCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Load in Sandbox",
+                        text = "Run in Sandbox",
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

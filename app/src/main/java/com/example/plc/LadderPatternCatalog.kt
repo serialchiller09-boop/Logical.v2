@@ -525,6 +525,187 @@ object LadderPatternCatalog {
                     )
                 )
             }
+        ),
+        LadderPattern(
+            id = "pat_osf_falling",
+            title = "One-Shot Falling + Toggle",
+            category = PatternCategory.LOGIC,
+            mnemonicPreview = "Start_PB -> [OSF] -> OTL(LED_G3) | Aux -> OTU(LED_G3)",
+            summary = "Triggers a 1-scan pulse only when Start_PB is RELEASED (1 -> 0 falling edge) using OSF.",
+            requiredTags = listOf(
+                SandboxTagDef("Start_PB", SandboxTagKind.INPUT_NO),
+                SandboxTagDef("Aux_Switch", SandboxTagKind.SELECTOR),
+                SandboxTagDef("Falling_Pulse", SandboxTagKind.COIL_BOOL),
+                SandboxTagDef("LED_G3", SandboxTagKind.LED_GREEN)
+            ),
+            buildRungs = { startIndex, nextId ->
+                listOf(
+                    LadderRung(
+                        index = startIndex,
+                        comment = "Pulse Falling_Pulse for 1 scan when Start_PB releases (1->0)",
+                        inputs = listOf(
+                            XicNode(nextId("xic"), "Start_PB"),
+                            OsfNode(nextId("osf"), storageTag = "Fall_SB_1", outputBitTag = "Falling_Pulse")
+                        ),
+                        outputs = listOf(OtlNode(nextId("otl"), "LED_G3"))
+                    ),
+                    LadderRung(
+                        index = startIndex + 1,
+                        comment = "Flip Aux_Switch ON to clear LED_G3",
+                        inputs = listOf(XicNode(nextId("xic"), "Aux_Switch")),
+                        outputs = listOf(OtuNode(nextId("otu"), "LED_G3"))
+                    )
+                )
+            }
+        ),
+        LadderPattern(
+            id = "pat_bsl_conveyor",
+            title = "Bit-Shift Bottle Tracking (BSL)",
+            category = PatternCategory.SEQUENCER,
+            mnemonicPreview = "Start_PB -> BSL(Reject_Reg, Bit=Aux_Switch, Len=8)",
+            summary = "Shifts Aux_Switch pass/reject state 1 pocket per Start_PB pulse down an 8-bit conveyor tracking array.",
+            requiredTags = listOf(
+                SandboxTagDef("Start_PB", SandboxTagKind.INPUT_NO),
+                SandboxTagDef("Aux_Switch", SandboxTagKind.SELECTOR),
+                SandboxTagDef("Reject_Reg", SandboxTagKind.INT_REG),
+                SandboxTagDef("LED_A1", SandboxTagKind.LED_AMBER)
+            ),
+            buildRungs = { startIndex, nextId ->
+                listOf(
+                    LadderRung(
+                        index = startIndex,
+                        comment = "Shift Aux_Switch state into Reject_Reg[0] every Start_PB pulse",
+                        inputs = listOf(XicNode(nextId("xic"), "Start_PB")),
+                        outputs = listOf(BslNode(nextId("bsl"), arrayTag = "Reject_Reg", bitTag = "Aux_Switch", length = 8))
+                    ),
+                    LadderRung(
+                        index = startIndex + 1,
+                        comment = "Fire reject diverter LED_A1 when pocket 3 holds bad part",
+                        inputs = listOf(XicNode(nextId("xic"), "Reject_Reg.3")),
+                        outputs = listOf(OteNode(nextId("ote"), "LED_A1"))
+                    )
+                )
+            }
+        ),
+        LadderPattern(
+            id = "pat_sqo_sequencer",
+            title = "Mask Sequencer Output (SQO)",
+            category = PatternCategory.SEQUENCER,
+            mnemonicPreview = "Start_PB -> SQO(Seq_Ctrl, Out_Word, [1,2,4,8])",
+            summary = "Steps through 4 bit-masked phase words (1->2->4->8) on each Start_PB pulse and drives LED_G1 at Step 1.",
+            requiredTags = listOf(
+                SandboxTagDef("Start_PB", SandboxTagKind.INPUT_NO),
+                SandboxTagDef("Out_Word", SandboxTagKind.INT_REG),
+                SandboxTagDef("LED_G1", SandboxTagKind.LED_GREEN),
+                SandboxTagDef("LED_G2", SandboxTagKind.LED_GREEN)
+            ),
+            buildRungs = { startIndex, nextId ->
+                listOf(
+                    LadderRung(
+                        index = startIndex,
+                        comment = "Advance SQO step table [1, 2, 4, 8] -> Out_Word",
+                        inputs = listOf(XicNode(nextId("xic"), "Start_PB")),
+                        outputs = listOf(
+                            SqoNode(
+                                id = nextId("sqo"),
+                                sequencerTag = "Seq_Ctrl",
+                                destTag = "Out_Word",
+                                mask = 0xFF,
+                                steps = listOf(1, 2, 4, 8)
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = startIndex + 1,
+                        comment = "Out_Word == 1 energizes LED_G1",
+                        inputs = listOf(EquNode(nextId("equ"), "Out_Word", 1)),
+                        outputs = listOf(OteNode(nextId("ote"), "LED_G1"))
+                    ),
+                    LadderRung(
+                        index = startIndex + 2,
+                        comment = "Seq_Ctrl.DN indicates final step reached -> LED_G2",
+                        inputs = listOf(XicNode(nextId("xic"), "Seq_Ctrl.DN")),
+                        outputs = listOf(OteNode(nextId("ote"), "LED_G2"))
+                    )
+                )
+            }
+        ),
+        LadderPattern(
+            id = "pat_fifo_queue",
+            title = "FIFO Part Queue (FFL / FFU)",
+            category = PatternCategory.SEQUENCER,
+            mnemonicPreview = "Start_PB -> FFL(AO_Pot_1) | Aux -> FFU(Next_Job)",
+            summary = "Queues integer job codes from AO_Pot_1 on Start_PB (FFL) and dequeues oldest first when Aux_Switch toggles (FFU).",
+            requiredTags = listOf(
+                SandboxTagDef("Start_PB", SandboxTagKind.INPUT_NO),
+                SandboxTagDef("Aux_Switch", SandboxTagKind.SELECTOR),
+                SandboxTagDef("AO_Pot_1", SandboxTagKind.ANALOG_POT),
+                SandboxTagDef("Next_Job", SandboxTagKind.INT_REG),
+                SandboxTagDef("LED_A2", SandboxTagKind.LED_AMBER)
+            ),
+            buildRungs = { startIndex, nextId ->
+                listOf(
+                    LadderRung(
+                        index = startIndex,
+                        comment = "Load AO_Pot_1 into Job_Queue on Start_PB",
+                        inputs = listOf(XicNode(nextId("xic"), "Start_PB")),
+                        outputs = listOf(FflNode(nextId("ffl"), fifoTag = "Job_Queue", sourceTag = "AO_Pot_1", capacity = 6))
+                    ),
+                    LadderRung(
+                        index = startIndex + 1,
+                        comment = "Unload oldest entry into Next_Job on Aux_Switch",
+                        inputs = listOf(XicNode(nextId("xic"), "Aux_Switch")),
+                        outputs = listOf(FfuNode(nextId("ffu"), fifoTag = "Job_Queue", destTag = "Next_Job", capacity = 6))
+                    ),
+                    LadderRung(
+                        index = startIndex + 2,
+                        comment = "Queue full (.DN) lights Amber LED_A2",
+                        inputs = listOf(XicNode(nextId("xic"), "Job_Queue.DN")),
+                        outputs = listOf(OteNode(nextId("ote"), "LED_A2"))
+                    )
+                )
+            }
+        ),
+        LadderPattern(
+            id = "pat_pid_tank_loop",
+            title = "PID Tank Level Controller",
+            category = PatternCategory.ANALOG,
+            mnemonicPreview = "Aux_Switch -> PID(PV=Tank_Level, SP=Tank_SP -> Fill_Valve_CV)",
+            summary = "Closed-loop PID controller modulates Fill_Valve_CV (0–100%) to hold Tank_Level at Tank_SP.",
+            requiredTags = listOf(
+                SandboxTagDef("Aux_Switch", SandboxTagKind.SELECTOR),
+                SandboxTagDef("Tank_Level", SandboxTagKind.ANALOG_POT),
+                SandboxTagDef("Tank_SP", SandboxTagKind.ANALOG_POT),
+                SandboxTagDef("Fill_Valve_CV", SandboxTagKind.INT_REG),
+                SandboxTagDef("LED_G1", SandboxTagKind.LED_GREEN)
+            ),
+            buildRungs = { startIndex, nextId ->
+                listOf(
+                    LadderRung(
+                        index = startIndex,
+                        comment = "Run Tank_PID loop when Aux_Switch enabled",
+                        inputs = listOf(XicNode(nextId("xic"), "Aux_Switch")),
+                        outputs = listOf(
+                            PidNode(
+                                id = nextId("pid"),
+                                loopTag = "Tank_PID",
+                                pvTag = "Tank_Level",
+                                spTag = "Tank_SP",
+                                cvTag = "Fill_Valve_CV",
+                                kp = 1.8f,
+                                ki = 0.45f,
+                                kd = 0.2f
+                            )
+                        )
+                    ),
+                    LadderRung(
+                        index = startIndex + 1,
+                        comment = "In-band indicator when Tank_Level within 55..75%",
+                        inputs = listOf(LimNode(nextId("lim"), "Tank_Level", 55, 75)),
+                        outputs = listOf(OteNode(nextId("ote"), "LED_G1"))
+                    )
+                )
+            }
         )
     )
 }

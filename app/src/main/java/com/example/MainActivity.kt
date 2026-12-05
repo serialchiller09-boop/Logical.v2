@@ -11,6 +11,7 @@ import com.example.data.repository.ProgressRepository
 import com.example.data.repository.RoomSandboxProgramRepository
 import com.example.ui.LogicalApp
 import com.example.ui.theme.LogicalTheme
+import com.example.ui.viewmodel.CertificationViewModel
 import com.example.ui.viewmodel.LessonViewModel
 import com.example.ui.viewmodel.LogicalViewModelFactory
 import com.example.ui.viewmodel.MainViewModel
@@ -35,6 +36,7 @@ class MainActivity : ComponentActivity() {
         val lessonViewModel = ViewModelProvider(this, factory)[LessonViewModel::class.java]
         val sandboxViewModel = ViewModelProvider(this, factory)[SandboxViewModel::class.java]
         val troubleshootingViewModel = ViewModelProvider(this, factory)[TroubleshootingViewModel::class.java]
+        val certificationViewModel = ViewModelProvider(this, factory)[CertificationViewModel::class.java]
 
         setContent {
             LogicalTheme {
@@ -42,7 +44,8 @@ class MainActivity : ComponentActivity() {
                     mainViewModel = mainViewModel,
                     lessonViewModel = lessonViewModel,
                     sandboxViewModel = sandboxViewModel,
-                    troubleshootingViewModel = troubleshootingViewModel
+                    troubleshootingViewModel = troubleshootingViewModel,
+                    certificationViewModel = certificationViewModel
                 )
             }
         }

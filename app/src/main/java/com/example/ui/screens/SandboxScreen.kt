@@ -51,7 +51,9 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -99,23 +101,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.curriculum.CurriculumCatalog
+import com.example.plc.BslNode
 import com.example.plc.CtdNode
 import com.example.plc.CtuNode
 import com.example.plc.EquNode
+import com.example.plc.FflNode
+import com.example.plc.FfuNode
 import com.example.plc.GrtNode
 import com.example.plc.GuidedBuildAction
 import com.example.plc.GuidedMissionEvaluation
 import com.example.plc.GuidedSandboxMissionCatalog
 import com.example.plc.GuidedStepHint
+import com.example.plc.JmpNode
+import com.example.plc.JsrNode
 import com.example.plc.LadderNode
 import com.example.plc.LadderPattern
 import com.example.plc.LadderRung
+import com.example.plc.LblNode
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MachineScenario
 import com.example.plc.MathNode
 import com.example.plc.MathOp
 import com.example.plc.MovNode
+import com.example.plc.OnsNode
+import com.example.plc.OsfNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
@@ -123,23 +133,33 @@ import com.example.plc.OtuNode
 import com.example.plc.OutputInstruction
 import com.example.plc.ParallelBranchNode
 import com.example.plc.PatternCategory
+import com.example.plc.PidNode
+import com.example.plc.PlcRoutine
 import com.example.plc.ResNode
 import com.example.plc.RtoNode
+import com.example.plc.SbrNode
+import com.example.plc.SqoNode
 import com.example.plc.TofNode
 import com.example.plc.TonNode
 import com.example.plc.ValidationSeverity
 import com.example.plc.XicNode
 import com.example.plc.XioNode
+import com.example.ui.components.CrossReferenceSheet
 import com.example.ui.components.HardwareRackPanel
 import com.example.ui.components.IoControlDeck
 import com.example.ui.components.LadderCanvasCard
 import com.example.ui.components.MachineVisualizerCard
 import com.example.ui.components.PatternDragGhost
 import com.example.ui.components.PatternLibraryPanel
+import com.example.ui.components.ProcessModelSelectorRow
+import com.example.ui.components.RoutineNameDialog
+import com.example.ui.components.RoutineTabStrip
 import com.example.ui.components.SaveProgramDialog
 import com.example.ui.components.SavedProgramsSheet
 import com.example.ui.components.ScanDiagnosticsPanel
+import com.example.ui.components.TrendChartPanel
 import com.example.ui.components.WatchAndForcePanel
+import com.example.ui.components.WatchdogFaultBanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -168,7 +188,8 @@ import com.example.ui.viewmodel.SandboxViewModel
 private enum class SandboxSubTab(val label: String, val tag: String) {
     BUILD("Build", "sandbox_tab_build"),
     WATCH("Watch & I/O", "sandbox_tab_watch"),
-    SCAN_TIMER("Scan Timer", "sandbox_tab_scan")
+    TREND("Trend & PID", "sandbox_tab_trend"),
+    SCAN_TIMER("Scan", "sandbox_tab_scan")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -195,6 +216,9 @@ fun SandboxScreen(
     var activeSubTab by remember { mutableStateOf(SandboxSubTab.BUILD) }
     var selectedMachineScenario by remember { mutableStateOf(MachineScenario.AUTO) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
+    var showCrossRefSheet by remember { mutableStateOf(false) }
+    var showNewRoutineDialog by remember { mutableStateOf(false) }
+    var editingSubroutine by remember { mutableStateOf<PlcRoutine?>(null) }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -301,6 +325,36 @@ fun SandboxScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (state.ultraCompactMode) IndustrialCyanDim else RecessedRail,
+                            border = BorderStroke(
+                                1.dp,
+                                if (state.ultraCompactMode) IndustrialCyan else BorderSlate
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { viewModel.toggleUltraCompactMode() }
+                                .testTag("sandbox_ultra_compact_toggle")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ViewCompact,
+                                    contentDescription = "Toggle Compact Phone Mode",
+                                    tint = if (state.ultraCompactMode) IndustrialCyan else SteelMuted,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = if (state.ultraCompactMode) "Compact" else "Full",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = if (state.ultraCompactMode) IndustrialCyan else SteelMuted
+                                )
+                            }
+                        }
                         if (state.technicianTotalXp > 0 || state.sessionBonusXp > 0) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -434,6 +488,31 @@ fun SandboxScreen(
                     }
 
                     OutlinedButton(
+                        onClick = { showCrossRefSheet = true },
+                        border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .minimumInteractiveComponentSize()
+                            .testTag("sandbox_xref_button")
+                    ) {
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = "Tag Cross-Reference",
+                            tint = PanelAmber,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "X-Ref",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = PanelAmber,
+                            maxLines = 1
+                        )
+                    }
+
+                    OutlinedButton(
                         onClick = {
                             pendingExportJson = viewModel.exportCurrentWorkspaceJson()
                             exportJsonLauncher.launch(sanitizeJsonFileName(state.programTitle))
@@ -450,7 +529,14 @@ fun SandboxScreen(
                             Icons.Filled.FileUpload,
                             contentDescription = "Export JSON",
                             tint = IndustrialCyan,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "JSON",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = IndustrialCyan,
+                            maxLines = 1
                         )
                     }
                 }
@@ -508,117 +594,142 @@ fun SandboxScreen(
                 }
             }
 
+            state.plcSnapshot.watchdogFault?.let { fault ->
+                WatchdogFaultBanner(
+                    fault = fault,
+                    onClearFault = viewModel::clearWatchdogFault
+                )
+            }
+
             when (activeSubTab) {
                 SandboxSubTab.BUILD -> {
-                    // Preset Strip + Toggleable Pattern Library Chip
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                    ) {
-                        FilterChip(
-                            selected = showPatternsPanel,
-                            onClick = { showPatternsPanel = !showPatternsPanel },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Extension,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text(if (showPatternsPanel) "Hide Patterns" else "Patterns") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = LogixGreenDim,
-                                selectedLabelColor = LogixGreen,
-                                selectedLeadingIconColor = LogixGreen,
-                                containerColor = GunmetalSurface,
-                                labelColor = IndustrialCyan,
-                                iconColor = IndustrialCyan
-                            ),
-                            modifier = Modifier.testTag("sandbox_toggle_patterns_chip")
-                        )
-                        FilterChip(
-                            selected = state.programTitle == "Custom I/O Sandbox",
-                            onClick = viewModel::loadBlankStarter,
-                            label = { Text("Starter Rung") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = LogixGreenDim,
-                                selectedLabelColor = LogixGreen,
-                                containerColor = GunmetalSurface,
-                                labelColor = SteelMuted
-                            )
-                        )
-                        FilterChip(
-                            selected = state.programTitle == "LEDs & Analog Pots",
-                            onClick = viewModel::loadAnalogLedDemo,
-                            label = { Text("LEDs & Pots") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PanelAmberDim,
-                                selectedLabelColor = PanelAmber,
-                                containerColor = GunmetalSurface,
-                                labelColor = SteelMuted
-                            )
-                        )
-                        CurriculumCatalog.benchTemplates.forEach { tmpl ->
+                    val guidedHint = state.missionEvaluation?.nextHint
+
+                    if (!state.ultraCompactMode) {
+                        // Preset Strip + Toggleable Pattern Library Chip
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
                             FilterChip(
-                                selected = state.programTitle == tmpl.title,
-                                onClick = { viewModel.loadPresetTemplate(tmpl.id) },
-                                label = { Text(tmpl.title) },
+                                selected = showPatternsPanel,
+                                onClick = { showPatternsPanel = !showPatternsPanel },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Extension,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(if (showPatternsPanel) "Hide Patterns" else "Patterns") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = IndustrialCyanDim,
-                                    selectedLabelColor = IndustrialCyan,
+                                    selectedContainerColor = LogixGreenDim,
+                                    selectedLabelColor = LogixGreen,
+                                    selectedLeadingIconColor = LogixGreen,
+                                    containerColor = GunmetalSurface,
+                                    labelColor = IndustrialCyan,
+                                    iconColor = IndustrialCyan
+                                ),
+                                modifier = Modifier.testTag("sandbox_toggle_patterns_chip")
+                            )
+                            FilterChip(
+                                selected = state.programTitle == "Custom I/O Sandbox",
+                                onClick = viewModel::loadBlankStarter,
+                                label = { Text("Starter Rung") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = LogixGreenDim,
+                                    selectedLabelColor = LogixGreen,
                                     containerColor = GunmetalSurface,
                                     labelColor = SteelMuted
                                 )
                             )
+                            FilterChip(
+                                selected = state.programTitle == "LEDs & Analog Pots",
+                                onClick = viewModel::loadAnalogLedDemo,
+                                label = { Text("LEDs & Pots") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PanelAmberDim,
+                                    selectedLabelColor = PanelAmber,
+                                    containerColor = GunmetalSurface,
+                                    labelColor = SteelMuted
+                                )
+                            )
+                            CurriculumCatalog.benchTemplates.forEach { tmpl ->
+                                FilterChip(
+                                    selected = state.programTitle == tmpl.title,
+                                    onClick = { viewModel.loadPresetTemplate(tmpl.id) },
+                                    label = { Text(tmpl.title) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IndustrialCyanDim,
+                                        selectedLabelColor = IndustrialCyan,
+                                        containerColor = GunmetalSurface,
+                                        labelColor = SteelMuted
+                                    )
+                                )
+                            }
+                        }
+
+                        ProcessModelSelectorRow(
+                            selected = state.processModel,
+                            onSelect = viewModel::setProcessModel
+                        )
+
+                        // Interactive Guided Sandbox Mission Bar (step-by-step build + bonus XP)
+                        GuidedMissionBanner(
+                            activeMissionId = state.activeMissionId,
+                            evaluation = state.missionEvaluation,
+                            awardedMilestoneKeys = state.awardedMilestoneKeys,
+                            recentXpBanner = state.recentXpBanner,
+                            onStartMission = { mission ->
+                                selectedMachineScenario = mission.scenario
+                                viewModel.startGuidedMission(mission.id)
+                            },
+                            onExitMission = viewModel::exitGuidedMission,
+                            onDismissXpBanner = viewModel::dismissXpBanner
+                        )
+
+                        // Collapsible Draggable Pre-Built Pattern Library
+                        AnimatedVisibility(visible = showPatternsPanel) {
+                            PatternLibraryPanel(
+                                selectedCategory = selectedPatternCategory,
+                                onSelectCategory = { selectedPatternCategory = it },
+                                onInsertPattern = { pattern, replace ->
+                                    viewModel.insertPattern(pattern, replaceWorkspace = replace)
+                                },
+                                onDragStart = { pattern, rootPos ->
+                                    activeDragPattern = pattern
+                                    dragPointerRoot = rootPos
+                                },
+                                onDragMove = { rootPos ->
+                                    dragPointerRoot = rootPos
+                                },
+                                onDragEnd = {
+                                    val dragged = activeDragPattern
+                                    val droppedInside = dragged != null &&
+                                        (dropZoneBounds?.contains(dragPointerRoot) == true)
+                                    if (droppedInside && dragged != null) {
+                                        viewModel.insertPattern(dragged, replaceWorkspace = false)
+                                    }
+                                    activeDragPattern = null
+                                },
+                                onDragCancel = {
+                                    activeDragPattern = null
+                                }
+                            )
                         }
                     }
 
-                    // Interactive Guided Sandbox Mission Bar (step-by-step build + bonus XP)
-                    val guidedHint = state.missionEvaluation?.nextHint
-                    GuidedMissionBanner(
-                        activeMissionId = state.activeMissionId,
-                        evaluation = state.missionEvaluation,
-                        awardedMilestoneKeys = state.awardedMilestoneKeys,
-                        recentXpBanner = state.recentXpBanner,
-                        onStartMission = { mission ->
-                            selectedMachineScenario = mission.scenario
-                            viewModel.startGuidedMission(mission.id)
-                        },
-                        onExitMission = viewModel::exitGuidedMission,
-                        onDismissXpBanner = viewModel::dismissXpBanner
+                    // Multi-Routine Tabs (MainRoutine + Subroutines)
+                    RoutineTabStrip(
+                        program = state.program,
+                        activeRoutineId = state.activeRoutineId,
+                        executedRoutineIds = state.plcSnapshot.executedRoutineIds,
+                        onSelectRoutine = viewModel::selectRoutine,
+                        onAddSubroutine = { showNewRoutineDialog = true },
+                        onEditSubroutine = { editingSubroutine = it }
                     )
-
-                    // Collapsible Draggable Pre-Built Pattern Library
-                    AnimatedVisibility(visible = showPatternsPanel) {
-                        PatternLibraryPanel(
-                            selectedCategory = selectedPatternCategory,
-                            onSelectCategory = { selectedPatternCategory = it },
-                            onInsertPattern = { pattern, replace ->
-                                viewModel.insertPattern(pattern, replaceWorkspace = replace)
-                            },
-                            onDragStart = { pattern, rootPos ->
-                                activeDragPattern = pattern
-                                dragPointerRoot = rootPos
-                            },
-                            onDragMove = { rootPos ->
-                                dragPointerRoot = rootPos
-                            },
-                            onDragEnd = {
-                                val dragged = activeDragPattern
-                                val droppedInside = dragged != null &&
-                                    (dropZoneBounds?.contains(dragPointerRoot) == true)
-                                if (droppedInside && dragged != null) {
-                                    viewModel.insertPattern(dragged, replaceWorkspace = false)
-                                }
-                                activeDragPattern = null
-                            },
-                            onDragCancel = {
-                                activeDragPattern = null
-                            }
-                        )
-                    }
 
                     // Live Plant Floor Machine Visualizer
                     val activeForcesBanner: @Composable () -> Unit = {
@@ -697,6 +808,8 @@ fun SandboxScreen(
                                 viewModel.selectRung(rungIdx)
                                 editingNodeTarget = rungIdx to node
                             },
+                            routineId = state.activeRoutineId,
+                            highlightedRungIndex = state.highlightedRungIndex,
                             isDropTargetActive = isOverDropZone,
                             validationIssues = state.validationIssues,
                             modifier = Modifier.onGloballyPositioned { coords ->
@@ -755,7 +868,9 @@ fun SandboxScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(0.92f)
                             ) {
-                                machineCard()
+                                if (!state.ultraCompactMode) {
+                                    machineCard()
+                                }
                                 activeForcesBanner()
                                 ioDeck()
                             }
@@ -768,7 +883,9 @@ fun SandboxScreen(
                             }
                         }
                     } else {
-                        machineCard()
+                        if (!state.ultraCompactMode) {
+                            machineCard()
+                        }
                         activeForcesBanner()
                         ladderCard()
                         builderCard()
@@ -882,6 +999,18 @@ fun SandboxScreen(
                     }
                 }
 
+                SandboxSubTab.TREND -> {
+                    TrendChartPanel(
+                        channels = state.trendChannels,
+                        samples = state.trendSamples,
+                        snapshot = state.plcSnapshot,
+                        isScanning = state.isScanning,
+                        onToggleScan = viewModel::toggleScanning,
+                        onStepScan = viewModel::stepSingleScan,
+                        onUpdatePidTuning = viewModel::updatePidTuning
+                    )
+                }
+
                 SandboxSubTab.SCAN_TIMER -> {
                     // Scan Execution Controls (moved out of Build view)
                     Row(
@@ -988,7 +1117,7 @@ fun SandboxScreen(
             initialTitle = state.programTitle,
             initialDescription = state.activeSavedDescription,
             activeSavedProgramId = state.activeSavedProgramId,
-            rungCount = state.rungs.size,
+            rungCount = state.allProgramRungs.size,
             tagCount = state.tags.size,
             onDismiss = { showSaveDialog = false },
             onConfirmSave = { name, desc, saveAsNew ->
@@ -1025,6 +1154,49 @@ fun SandboxScreen(
         )
     }
 
+    if (showCrossRefSheet) {
+        CrossReferenceSheet(
+            program = state.program,
+            onDismiss = { showCrossRefSheet = false },
+            onJumpTo = { routineId, rungIndex ->
+                viewModel.jumpToCrossReference(routineId, rungIndex)
+                showCrossRefSheet = false
+                activeSubTab = SandboxSubTab.BUILD
+            }
+        )
+    }
+
+    if (showNewRoutineDialog) {
+        RoutineNameDialog(
+            title = "Create Subroutine",
+            initialName = "Sub_${state.subroutines.size + 1}",
+            confirmLabel = "Create",
+            onDismiss = { showNewRoutineDialog = false },
+            onConfirm = { name ->
+                viewModel.addSubroutine(name)
+                showNewRoutineDialog = false
+            }
+        )
+    }
+
+    editingSubroutine?.let { sub ->
+        RoutineNameDialog(
+            title = "Subroutine Settings",
+            initialName = sub.name,
+            confirmLabel = "Rename",
+            canDelete = true,
+            onDelete = {
+                viewModel.deleteSubroutine(sub.id)
+                editingSubroutine = null
+            },
+            onDismiss = { editingSubroutine = null },
+            onConfirm = { newName ->
+                viewModel.renameSubroutine(sub.id, newName)
+                editingSubroutine = null
+            }
+        )
+    }
+
     val guidedHint = state.missionEvaluation?.nextHint
 
     if (showAddInputSheet) {
@@ -1052,7 +1224,7 @@ fun SandboxScreen(
             state = state,
             guidedHint = guidedHint,
             onDismiss = { showAddOutputSheet = false },
-            onAddOutput = { outputType, tag, preset, srcATag, srcBTag, srcBLit ->
+            onAddOutput = { outputType, tag, preset, srcATag, srcBTag, srcBLit, sqoSteps, sqoMask, pidSpTag, pidCvTag ->
                 viewModel.addOutputElement(
                     rungIndex = state.selectedRungIndex,
                     outputType = outputType,
@@ -1060,7 +1232,11 @@ fun SandboxScreen(
                     presetValue = preset,
                     movSourceTag = srcATag,
                     mathSourceBTag = srcBTag,
-                    mathSourceBLiteral = srcBLit
+                    mathSourceBLiteral = srcBLit,
+                    sqoSteps = sqoSteps,
+                    sqoMask = sqoMask,
+                    pidSpTag = pidSpTag,
+                    pidCvTag = pidCvTag
                 )
                 showAddOutputSheet = false
             }
@@ -1098,7 +1274,7 @@ fun SandboxScreen(
                 )
                 editingNodeTarget = null
             },
-            onSaveOutput = { type, tag, preset, srcATag, srcBTag, srcBLit ->
+            onSaveOutput = { type, tag, preset, srcATag, srcBTag, srcBLit, sqoSteps, sqoMask, pidSpTag, pidCvTag ->
                 viewModel.editOutputNode(
                     rungIndex = rungIdx,
                     outputId = targetNode.id,
@@ -1107,7 +1283,11 @@ fun SandboxScreen(
                     presetValue = preset,
                     movSourceTag = srcATag,
                     mathSourceBTag = srcBTag,
-                    mathSourceBLiteral = srcBLit
+                    mathSourceBLiteral = srcBLit,
+                    sqoSteps = sqoSteps,
+                    sqoMask = sqoMask,
+                    pidSpTag = pidSpTag,
+                    pidCvTag = pidCvTag
                 )
                 editingNodeTarget = null
             },
@@ -1148,6 +1328,8 @@ private fun GuidedMissionBanner(
 ) {
     val activeEval = evaluation
     val isComplete = activeEval?.isMissionComplete == true
+    var bannerExpanded by remember(activeMissionId) { mutableStateOf(activeEval != null) }
+    var hintExpanded by remember(activeEval?.nextHint?.prompt) { mutableStateOf(false) }
     val borderColor = when {
         isComplete -> LogixGreen.copy(alpha = 0.75f)
         activeEval != null -> IndustrialCyan.copy(alpha = 0.65f)
@@ -1169,7 +1351,11 @@ private fun GuidedMissionBanner(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { bannerExpanded = !bannerExpanded }
+                    .padding(vertical = 2.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1186,7 +1372,7 @@ private fun GuidedMissionBanner(
                         text = if (activeEval != null) {
                             "${activeEval.mission.title} (${activeEval.earnedXpPossible}/${activeEval.totalXpPossible} XP)"
                         } else {
-                            "Guided Build Challenges (+XP)"
+                            "Guided Challenges (+XP) • Tap to pick"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = if (isComplete) LogixGreen else OffWhiteText,
@@ -1229,127 +1415,141 @@ private fun GuidedMissionBanner(
                             )
                         }
                     }
+                } else {
+                    Text(
+                        text = if (bannerExpanded) "Hide" else "Show",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = IndustrialCyan,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
             }
 
-            // Mission picker strip
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-            ) {
-                GuidedSandboxMissionCatalog.missions.forEach { mission ->
-                    val selected = activeMissionId == mission.id
-                    val earnedBefore = (0..2).count { idx ->
-                        "sandbox_rung_${mission.id}_$idx" in awardedMilestoneKeys
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = when {
-                            selected -> IndustrialCyanDim
-                            earnedBefore > 0 -> LogixGreenDim.copy(alpha = 0.45f)
-                            else -> RecessedRail
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            when {
-                                selected -> IndustrialCyan
-                                earnedBefore > 0 -> LogixGreen.copy(alpha = 0.55f)
-                                else -> BorderSlate
-                            }
-                        ),
+            AnimatedVisibility(visible = bannerExpanded || activeEval != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    // Mission picker strip
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onStartMission(mission) }
-                            .testTag("sandbox_mission_${mission.id}")
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                     ) {
-                        Text(
-                            text = "${mission.shortTitle} +${mission.totalXp}XP",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = when {
-                                selected -> IndustrialCyan
-                                earnedBefore > 0 -> LogixGreen
-                                else -> OffWhiteText
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            if (activeEval != null) {
-                // Rung pass status pills + XP per rung
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    activeEval.rungResults.forEach { rungRes ->
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (rungRes.passed) LogixGreenDim else ElevatedCard,
-                            border = BorderStroke(
-                                1.dp,
-                                if (rungRes.passed) LogixGreen.copy(alpha = 0.7f) else BorderSlate
-                            )
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        GuidedSandboxMissionCatalog.missions.forEach { mission ->
+                            val selected = activeMissionId == mission.id
+                            val earnedBefore = (0..2).count { idx ->
+                                "sandbox_rung_${mission.id}_$idx" in awardedMilestoneKeys
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = when {
+                                    selected -> IndustrialCyanDim
+                                    earnedBefore > 0 -> LogixGreenDim.copy(alpha = 0.45f)
+                                    else -> RecessedRail
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        selected -> IndustrialCyan
+                                        earnedBefore > 0 -> LogixGreen.copy(alpha = 0.55f)
+                                        else -> BorderSlate
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onStartMission(mission) }
+                                    .testTag("sandbox_mission_${mission.id}")
                             ) {
-                                Icon(
-                                    imageVector = if (rungRes.passed) Icons.Filled.CheckCircle else Icons.Filled.PlayArrow,
-                                    contentDescription = null,
-                                    tint = if (rungRes.passed) LogixGreen else SteelMuted,
-                                    modifier = Modifier.size(11.dp)
-                                )
                                 Text(
-                                    text = "${rungRes.title} +${rungRes.xpReward}XP",
+                                    text = "${mission.shortTitle} +${mission.totalXp}XP",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 10.sp,
-                                        fontWeight = if (rungRes.passed) FontWeight.Bold else FontWeight.Normal
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     ),
-                                    color = if (rungRes.passed) LogixGreen else SteelMuted
+                                    color = when {
+                                        selected -> IndustrialCyan
+                                        earnedBefore > 0 -> LogixGreen
+                                        else -> OffWhiteText
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
-                }
 
-                // Active step-by-step highlight prompt
-                activeEval.nextHint?.let { hint ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = IndustrialCyanDim.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.65f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("sandbox_guided_next_hint")
-                    ) {
+                    if (activeEval != null) {
+                        // Rung pass status pills + XP per rung
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lightbulb,
-                                contentDescription = null,
-                                tint = PanelAmber,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "NEXT: ${hint.prompt}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = OffWhiteText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            activeEval.rungResults.forEach { rungRes ->
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (rungRes.passed) LogixGreenDim else ElevatedCard,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (rungRes.passed) LogixGreen.copy(alpha = 0.7f) else BorderSlate
+                                    )
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (rungRes.passed) Icons.Filled.CheckCircle else Icons.Filled.PlayArrow,
+                                            contentDescription = null,
+                                            tint = if (rungRes.passed) LogixGreen else SteelMuted,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "${rungRes.title} +${rungRes.xpReward}XP",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                fontWeight = if (rungRes.passed) FontWeight.Bold else FontWeight.Normal
+                                            ),
+                                            color = if (rungRes.passed) LogixGreen else SteelMuted
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Active step-by-step highlight prompt (tap to expand if long)
+                        activeEval.nextHint?.let { hint ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = IndustrialCyanDim.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { hintExpanded = !hintExpanded }
+                                    .testTag("sandbox_guided_next_hint")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lightbulb,
+                                        contentDescription = null,
+                                        tint = PanelAmber,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "NEXT: ${hint.prompt}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = OffWhiteText,
+                                        maxLines = if (hintExpanded) 4 else 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1838,20 +2038,30 @@ private fun AddInputElementSheet(
         SandboxInputType.LIM
     )
     val isLim = selectedType == SandboxInputType.LIM
-    val isOsr = selectedType == SandboxInputType.OSR
+    val isOneShotWithOb = selectedType == SandboxInputType.OSR || selectedType == SandboxInputType.OSF
+    val isOns = selectedType == SandboxInputType.ONS
+    val isEdge = isOneShotWithOb || isOns
     val availableTags = when {
         isNumericCompare -> state.numericTags
-        isOsr -> state.writableCoilTags.ifEmpty { listOf("OneShot_Pulse") }
+        isOneShotWithOb -> state.writableCoilTags.ifEmpty { listOf("OneShot_Pulse") }
         else -> state.addressableBoolTags
     }
     val recommendedTag = guidedContact?.recommendedTag
-    var selectedTag by remember(isNumericCompare, isOsr, availableTags, recommendedTag) {
+    var selectedTag by remember(isNumericCompare, isOneShotWithOb, availableTags, recommendedTag) {
         mutableStateOf(
             recommendedTag?.takeIf { it in availableTags }
                 ?: availableTags.firstOrNull().orEmpty()
         )
     }
-    var osrStorageTag by remember { mutableStateOf("OSR_SB_1") }
+    var osrStorageTag by remember(selectedType) {
+        mutableStateOf(
+            when (selectedType) {
+                SandboxInputType.OSF -> "OSF_SB_1"
+                SandboxInputType.ONS -> "ONS_1"
+                else -> "OSR_SB_1"
+            }
+        )
+    }
     val recommendedThreshold = guidedContact?.recommendedThreshold
     val recommendedHighLimit = guidedContact?.recommendedHighLimit
     var thresholdText by remember(recommendedThreshold, selectedType) {
@@ -1961,12 +2171,14 @@ private fun AddInputElementSheet(
                 }
             }
 
-            if (isOsr) {
+            if (isEdge) {
                 OutlinedTextField(
                     value = osrStorageTag,
                     onValueChange = { osrStorageTag = it },
-                    label = { Text("Storage Bit (SB)") },
-                    placeholder = { Text("e.g. OSR_SB_1") },
+                    label = {
+                        Text(if (isOns) "ONS Edge Storage Bit" else "Storage Bit (SB)")
+                    },
+                    placeholder = { Text(if (isOns) "e.g. ONS_1" else "e.g. OSR_SB_1") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = IndustrialCyan,
@@ -2087,44 +2299,46 @@ private fun AddInputElementSheet(
                 }
             }
 
-            Text(
-                text = when {
-                    isNumericCompare -> "Select Numeric / INT / Analog / .ACC Tag"
-                    isOsr -> "Select Output Bit (OB)"
-                    else -> "Select Tag"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = SteelMuted
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                availableTags.forEach { tag ->
-                    val isRecommendedTag = recommendedTag == tag
-                    FilterChip(
-                        selected = selectedTag == tag,
-                        onClick = { selectedTag = tag },
-                        border = if (isRecommendedTag) {
-                            FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedTag == tag,
-                                borderColor = LogixGreen,
-                                selectedBorderColor = LogixGreen,
-                                borderWidth = 1.5.dp,
-                                selectedBorderWidth = 1.5.dp
+            if (!isOns) {
+                Text(
+                    text = when {
+                        isNumericCompare -> "Select Numeric / INT / Analog / .ACC Tag"
+                        isOneShotWithOb -> "Select Output Bit (OB)"
+                        else -> "Select Tag"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SteelMuted
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    availableTags.forEach { tag ->
+                        val isRecommendedTag = recommendedTag == tag
+                        FilterChip(
+                            selected = selectedTag == tag,
+                            onClick = { selectedTag = tag },
+                            border = if (isRecommendedTag) {
+                                FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selectedTag == tag,
+                                    borderColor = LogixGreen,
+                                    selectedBorderColor = LogixGreen,
+                                    borderWidth = 1.5.dp,
+                                    selectedBorderWidth = 1.5.dp
+                                )
+                            } else {
+                                FilterChipDefaults.filterChipBorder(enabled = true, selected = selectedTag == tag)
+                            },
+                            label = { Text(if (isRecommendedTag) "★ $tag" else tag) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = LogixGreenDim,
+                                selectedLabelColor = LogixGreen,
+                                containerColor = RecessedRail,
+                                labelColor = if (isRecommendedTag) LogixGreen else OffWhiteText
                             )
-                        } else {
-                            FilterChipDefaults.filterChipBorder(enabled = true, selected = selectedTag == tag)
-                        },
-                        label = { Text(if (isRecommendedTag) "★ $tag" else tag) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = LogixGreenDim,
-                            selectedLabelColor = LogixGreen,
-                            containerColor = RecessedRail,
-                            labelColor = if (isRecommendedTag) LogixGreen else OffWhiteText
                         )
-                    )
+                    }
                 }
             }
 
@@ -2132,15 +2346,15 @@ private fun AddInputElementSheet(
                 onClick = {
                     onAddInput(
                         selectedType,
-                        selectedTag,
+                        if (isOns) osrStorageTag else selectedTag,
                         targetBranchSlot,
                         thresholdInt ?: 0,
-                        if (isOsr) osrStorageTag else null,
+                        if (isEdge) osrStorageTag else null,
                         highLimitInt ?: 75
                     )
                 },
-                enabled = availableTags.isNotEmpty() &&
-                    (!isOsr || osrStorageTag.isNotBlank()) &&
+                enabled = (isOns || availableTags.isNotEmpty()) &&
+                    (!isEdge || osrStorageTag.isNotBlank()) &&
                     (!isNumericCompare || (thresholdInt != null && (!isLim || highLimitInt != null))),
                 colors = ButtonDefaults.buttonColors(containerColor = LogixGreen, contentColor = ObsidianBg),
                 shape = RoundedCornerShape(12.dp),
@@ -2155,6 +2369,8 @@ private fun AddInputElementSheet(
                     SandboxInputType.EQU -> "Insert EQU($selectedTag == ${thresholdInt ?: 0})"
                     SandboxInputType.LIM -> "Insert LIM(${thresholdInt ?: 0}..${highLimitInt ?: 75}, $selectedTag)"
                     SandboxInputType.OSR -> "Insert OSR(SB:$osrStorageTag, OB:$selectedTag)"
+                    SandboxInputType.OSF -> "Insert OSF(SB:$osrStorageTag, OB:$selectedTag)"
+                    SandboxInputType.ONS -> "Insert ONS($osrStorageTag)"
                     else -> "Insert ${selectedType.mnemonic}($selectedTag)"
                 }
                 Text(label, style = MaterialTheme.typography.titleSmall)
@@ -2170,7 +2386,7 @@ private fun AddOutputElementSheet(
     state: SandboxUiState,
     guidedHint: GuidedStepHint? = null,
     onDismiss: () -> Unit,
-    onAddOutput: (SandboxOutputType, String, Long, String?, String?, Int) -> Unit
+    onAddOutput: (SandboxOutputType, String, Long, String?, String?, Int, List<Int>, Int, String?, String?) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val guidedOutput = guidedHint?.takeIf { it.action == GuidedBuildAction.ADD_OUTPUT }
@@ -2201,13 +2417,15 @@ private fun AddOutputElementSheet(
                 SandboxOutputType.CTU -> 3L
                 SandboxOutputType.CTD -> 0L
                 SandboxOutputType.MOV -> 10L
+                SandboxOutputType.BSL -> 8L
+                SandboxOutputType.FFL, SandboxOutputType.FFU -> 6L
                 else -> 1500L
             }
         )
     }
     var movUseSourceTag by remember { mutableStateOf(false) }
-    var movSourceTag by remember(state.numericTags) {
-        mutableStateOf(state.numericTags.firstOrNull().orEmpty())
+    var movSourceTag by remember(state.numericTags, state.addressableBoolTags) {
+        mutableStateOf(state.numericTags.firstOrNull() ?: state.addressableBoolTags.firstOrNull().orEmpty())
     }
     var movLiteralText by remember(recommendedPreset, selectedType) {
         mutableStateOf((recommendedPreset ?: 10L).toString())
@@ -2223,8 +2441,8 @@ private fun AddOutputElementSheet(
     }
     var mathSourceALiteralText by remember { mutableStateOf("0") }
     var mathUseSourceBTag by remember { mutableStateOf(false) }
-    var mathSourceBTag by remember(state.numericTags) {
-        mutableStateOf(state.numericTags.firstOrNull().orEmpty())
+    var mathSourceBTag by remember(state.numericTags, state.intRegisterTags) {
+        mutableStateOf(state.intRegisterTags.firstOrNull() ?: state.numericTags.firstOrNull().orEmpty())
     }
     var mathSourceBLiteralText by remember(recommendedPreset, selectedType) {
         mutableStateOf(
@@ -2234,6 +2452,14 @@ private fun AddOutputElementSheet(
                 else -> "10"
             }
         )
+    }
+    var sqoStepsText by remember { mutableStateOf("1, 2, 4, 8") }
+    var sqoMaskText by remember { mutableStateOf("255") }
+    var pidSpTag by remember(state.numericTags) {
+        mutableStateOf(state.numericTags.firstOrNull { it == "AO_Pot_1" } ?: state.numericTags.firstOrNull() ?: "AO_Pot_1")
+    }
+    var pidCvTag by remember(state.intRegisterTags) {
+        mutableStateOf("Valve_CV")
     }
 
     val activeRungHasOutputs = state.rungs.getOrNull(state.selectedRungIndex)?.outputs?.isNotEmpty() == true
@@ -2322,13 +2548,32 @@ private fun AddOutputElementSheet(
                                 type == SandboxOutputType.RES -> existingTimersCounters.firstOrNull() ?: "Timer_1"
                                 type == SandboxOutputType.MOV -> existingIntTags.firstOrNull() ?: "Step_No"
                                 typeIsMath -> existingIntTags.firstOrNull() ?: "Scaled_Val"
+                                type == SandboxOutputType.JSR -> state.subroutines.firstOrNull()?.name ?: "Sub_1"
+                                type == SandboxOutputType.SBR -> state.subroutines.firstOrNull { it.id == state.activeRoutineId }?.name ?: "Sub_1"
+                                type == SandboxOutputType.LBL || type == SandboxOutputType.JMP -> "STEP_1"
+                                type == SandboxOutputType.BSL -> "Conveyor_SR"
+                                type == SandboxOutputType.SQO -> "Step_SQO"
+                                type == SandboxOutputType.FFL || type == SandboxOutputType.FFU -> "Part_Queue"
+                                type == SandboxOutputType.PID -> "Tank_PID"
                                 else -> existingBoolCoils.firstOrNull() ?: "LED_G1"
+                            }
+                            if (type == SandboxOutputType.BSL) {
+                                movSourceTag = state.addressableBoolTags.firstOrNull() ?: "Start_PB"
+                            } else if (type == SandboxOutputType.PID) {
+                                movSourceTag = state.intRegisterTags.firstOrNull { it.contains("PV", ignoreCase = true) }
+                                    ?: "Tank_Level_PV"
+                                pidSpTag = state.numericTags.firstOrNull { it == "AO_Pot_1" } ?: "AO_Pot_1"
+                                pidCvTag = "Valve_CV"
+                            } else if (type == SandboxOutputType.FFL) {
+                                movSourceTag = state.numericTags.firstOrNull() ?: "AO_Pot_1"
                             }
                             presetValue = when {
                                 isRecommended && recommendedPreset != null -> recommendedPreset
                                 type == SandboxOutputType.CTU -> 3L
                                 type == SandboxOutputType.CTD -> 0L
                                 type == SandboxOutputType.MOV -> 10L
+                                type == SandboxOutputType.BSL -> 8L
+                                type == SandboxOutputType.FFL || type == SandboxOutputType.FFU -> 6L
                                 else -> 1500L
                             }
                             if (typeIsMath) {
@@ -2366,7 +2611,19 @@ private fun AddOutputElementSheet(
                 value = customName,
                 onValueChange = { customName = it },
                 label = {
-                    Text(if (selectedType == SandboxOutputType.MOV || isMathType) "Destination Tag (DEST)" else "Target Tag Name")
+                    Text(
+                        when {
+                            selectedType == SandboxOutputType.MOV || isMathType -> "Destination Tag (DEST)"
+                            selectedType == SandboxOutputType.JSR -> "Target Subroutine"
+                            selectedType == SandboxOutputType.SBR -> "Subroutine Header Name"
+                            selectedType == SandboxOutputType.LBL || selectedType == SandboxOutputType.JMP -> "Jump Label"
+                            selectedType == SandboxOutputType.BSL -> "Bit Shift Array Tag"
+                            selectedType == SandboxOutputType.SQO -> "Sequencer Control Tag"
+                            selectedType == SandboxOutputType.FFL || selectedType == SandboxOutputType.FFU -> "FIFO Queue Tag"
+                            selectedType == SandboxOutputType.PID -> "PID Loop Tag"
+                            else -> "Target Tag Name"
+                        }
+                    )
                 },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -2383,6 +2640,12 @@ private fun AddOutputElementSheet(
             val baseQuickPicks = when {
                 selectedType == SandboxOutputType.RES -> existingTimersCounters
                 selectedType == SandboxOutputType.MOV || isMathType -> existingIntTags
+                selectedType == SandboxOutputType.JSR || selectedType == SandboxOutputType.SBR -> state.subroutines.map { it.name }
+                selectedType == SandboxOutputType.LBL || selectedType == SandboxOutputType.JMP -> listOf("STEP_1", "BYPASS", "LOOP_1")
+                selectedType == SandboxOutputType.BSL -> listOf("Conveyor_SR", "Reject_SR")
+                selectedType == SandboxOutputType.SQO -> listOf("Step_SQO", "Turret_SQO")
+                selectedType == SandboxOutputType.FFL || selectedType == SandboxOutputType.FFU -> listOf("Part_Queue", "Batch_FIFO")
+                selectedType == SandboxOutputType.PID -> listOf("Tank_PID", "Flow_PID")
                 else -> existingBoolCoils
             }
             val quickPicks = remember(baseQuickPicks, recommendedTag) {
@@ -2582,6 +2845,147 @@ private fun AddOutputElementSheet(
                 }
             }
 
+            if (selectedType == SandboxOutputType.BSL) {
+                Text("Bit Input (BIT)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.addressableBoolTags.forEach { bTag ->
+                        FilterChip(
+                            selected = movSourceTag == bTag,
+                            onClick = { movSourceTag = bTag },
+                            label = { Text(bTag) }
+                        )
+                    }
+                }
+                Text("Shift Length (Bits)", style = MaterialTheme.typography.labelMedium, color = SteelMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(4L, 8L, 12L, 16L).forEach { len ->
+                        FilterChip(
+                            selected = presetValue == len,
+                            onClick = { presetValue = len },
+                            label = { Text("${len}b") }
+                        )
+                    }
+                }
+            }
+
+            if (selectedType == SandboxOutputType.SQO) {
+                Text("Destination Integer Tag (DEST)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (state.intRegisterTags + "Step_No").distinct().forEach { dTag ->
+                        FilterChip(
+                            selected = mathSourceBTag == dTag,
+                            onClick = { mathSourceBTag = dTag },
+                            label = { Text(dTag) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = sqoStepsText,
+                    onValueChange = { sqoStepsText = it },
+                    label = { Text("Step Table (comma-separated ints)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = IndustrialCyan,
+                        unfocusedBorderColor = BorderSlate,
+                        focusedTextColor = OffWhiteText,
+                        unfocusedTextColor = OffWhiteText
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = sqoMaskText,
+                    onValueChange = { sqoMaskText = it },
+                    label = { Text("Bit Mask (dec or 0xFF)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PanelAmber,
+                        unfocusedBorderColor = BorderSlate,
+                        focusedTextColor = OffWhiteText,
+                        unfocusedTextColor = OffWhiteText
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (selectedType == SandboxOutputType.FFL) {
+                Text("Source Register (SRC)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.numericTags.forEach { src ->
+                        FilterChip(
+                            selected = movSourceTag == src,
+                            onClick = { movSourceTag = src },
+                            label = { Text(src) }
+                        )
+                    }
+                }
+                Text("Queue Capacity", style = MaterialTheme.typography.labelMedium, color = SteelMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(4L, 6L, 8L, 12L).forEach { cap ->
+                        FilterChip(
+                            selected = presetValue == cap,
+                            onClick = { presetValue = cap },
+                            label = { Text("$cap") }
+                        )
+                    }
+                }
+            }
+
+            if (selectedType == SandboxOutputType.FFU) {
+                Text("Destination Register (DEST)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (state.intRegisterTags + "Step_No").distinct().forEach { dTag ->
+                        FilterChip(
+                            selected = mathSourceBTag == dTag,
+                            onClick = { mathSourceBTag = dTag },
+                            label = { Text(dTag) }
+                        )
+                    }
+                }
+                Text("Queue Capacity", style = MaterialTheme.typography.labelMedium, color = SteelMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(4L, 6L, 8L, 12L).forEach { cap ->
+                        FilterChip(
+                            selected = presetValue == cap,
+                            onClick = { presetValue = cap },
+                            label = { Text("$cap") }
+                        )
+                    }
+                }
+            }
+
+            if (selectedType == SandboxOutputType.PID) {
+                Text("Process Variable (PV)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (state.numericTags + "Tank_Level_PV").distinct().forEach { pTag ->
+                        FilterChip(
+                            selected = movSourceTag == pTag,
+                            onClick = { movSourceTag = pTag },
+                            label = { Text(pTag) }
+                        )
+                    }
+                }
+                Text("Setpoint (SP)", style = MaterialTheme.typography.labelMedium, color = LogixGreen)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.numericTags.forEach { sTag ->
+                        FilterChip(
+                            selected = pidSpTag == sTag,
+                            onClick = { pidSpTag = sTag },
+                            label = { Text(sTag) }
+                        )
+                    }
+                }
+                Text("Control Output (CV)", style = MaterialTheme.typography.labelMedium, color = PanelAmber)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (state.intRegisterTags + "Valve_CV").distinct().forEach { cTag ->
+                        FilterChip(
+                            selected = pidCvTag == cTag,
+                            onClick = { pidCvTag = cTag },
+                            label = { Text(cTag) }
+                        )
+                    }
+                }
+            }
+
             val isTimerType = selectedType in setOf(SandboxOutputType.TON, SandboxOutputType.TOF, SandboxOutputType.RTO)
             val isCounterType = selectedType in setOf(SandboxOutputType.CTU, SandboxOutputType.CTD)
             if (isTimerType || isCounterType) {
@@ -2650,9 +3054,14 @@ private fun AddOutputElementSheet(
                     val srcATag = when {
                         selectedType == SandboxOutputType.MOV && movUseSourceTag -> movSourceTag
                         isMathType && mathUseSourceATag -> mathSourceATag
+                        selectedType in setOf(SandboxOutputType.BSL, SandboxOutputType.FFL, SandboxOutputType.PID) -> movSourceTag
                         else -> null
                     }
-                    val srcBTag = if (isMathType && mathUseSourceBTag) mathSourceBTag else null
+                    val srcBTag = when {
+                        isMathType && mathUseSourceBTag -> mathSourceBTag
+                        selectedType in setOf(SandboxOutputType.SQO, SandboxOutputType.FFU) -> mathSourceBTag
+                        else -> null
+                    }
                     val srcBLit = if (isMathType) (mathLitB ?: 1) else 1
                     onAddOutput(
                         selectedType,
@@ -2660,7 +3069,11 @@ private fun AddOutputElementSheet(
                         effectivePreset,
                         srcATag,
                         srcBTag,
-                        srcBLit
+                        srcBLit,
+                        parseSqoSteps(sqoStepsText),
+                        parseSqoMask(sqoMaskText),
+                        if (selectedType == SandboxOutputType.PID) pidSpTag else null,
+                        if (selectedType == SandboxOutputType.PID) pidCvTag else null
                     )
                 },
                 enabled = customName.isNotBlank() && movReady && mathReady,
@@ -2822,7 +3235,7 @@ private fun EditLadderNodeSheet(
     guidedHint: GuidedStepHint?,
     onDismiss: () -> Unit,
     onSaveInput: (SandboxInputType, String, Int, String?, Int) -> Unit,
-    onSaveOutput: (SandboxOutputType, String, Long, String?, String?, Int) -> Unit,
+    onSaveOutput: (SandboxOutputType, String, Long, String?, String?, Int, List<Int>, Int, String?, String?) -> Unit,
     onDeleteNode: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2858,6 +3271,15 @@ private fun EditLadderNodeSheet(
                     MathOp.MUL -> SandboxOutputType.MUL
                     MathOp.DIV -> SandboxOutputType.DIV
                 }
+                is JsrNode -> SandboxOutputType.JSR
+                is SbrNode -> SandboxOutputType.SBR
+                is LblNode -> SandboxOutputType.LBL
+                is JmpNode -> SandboxOutputType.JMP
+                is BslNode -> SandboxOutputType.BSL
+                is SqoNode -> SandboxOutputType.SQO
+                is FflNode -> SandboxOutputType.FFL
+                is FfuNode -> SandboxOutputType.FFU
+                is PidNode -> SandboxOutputType.PID
             }
             val initialTag = when (node) {
                 is OteNode -> node.tag
@@ -2871,6 +3293,15 @@ private fun EditLadderNodeSheet(
                 is ResNode -> node.tag
                 is MovNode -> node.destTag
                 is MathNode -> node.destTag
+                is JsrNode -> node.targetRoutineName
+                is SbrNode -> node.routineName
+                is LblNode -> node.labelName
+                is JmpNode -> node.targetLabel
+                is BslNode -> node.arrayTag
+                is SqoNode -> node.sequencerTag
+                is FflNode -> node.fifoTag
+                is FfuNode -> node.fifoTag
+                is PidNode -> node.loopTag
             }
             val initialPreset = when (node) {
                 is TonNode -> node.presetMs
@@ -2880,6 +3311,9 @@ private fun EditLadderNodeSheet(
                 is CtdNode -> node.presetCount.toLong()
                 is MovNode -> node.sourceLiteral.toLong()
                 is MathNode -> node.sourceALiteral.toLong()
+                is BslNode -> node.length.toLong()
+                is FflNode -> node.capacity.toLong()
+                is FfuNode -> node.capacity.toLong()
                 else -> 1500L
             }
             var selectedType by remember(node.id) { mutableStateOf(initialType) }
@@ -2887,7 +3321,15 @@ private fun EditLadderNodeSheet(
             var presetValue by remember(node.id) { mutableStateOf(initialPreset) }
             var movUseSourceTag by remember(node.id) { mutableStateOf((node as? MovNode)?.sourceTag != null) }
             var movSourceTag by remember(node.id) {
-                mutableStateOf((node as? MovNode)?.sourceTag ?: state.numericTags.firstOrNull().orEmpty())
+                mutableStateOf(
+                    when (node) {
+                        is MovNode -> node.sourceTag ?: state.numericTags.firstOrNull().orEmpty()
+                        is BslNode -> node.bitTag
+                        is FflNode -> node.sourceTag
+                        is PidNode -> node.pvTag
+                        else -> state.numericTags.firstOrNull().orEmpty()
+                    }
+                )
             }
             var movLiteralText by remember(node.id) {
                 mutableStateOf(((node as? MovNode)?.sourceLiteral ?: 10).toString())
@@ -2909,10 +3351,29 @@ private fun EditLadderNodeSheet(
                 mutableStateOf((node as? MathNode)?.sourceBTag != null)
             }
             var mathSourceBTag by remember(node.id) {
-                mutableStateOf((node as? MathNode)?.sourceBTag ?: state.numericTags.firstOrNull().orEmpty())
+                mutableStateOf(
+                    when (node) {
+                        is MathNode -> node.sourceBTag ?: state.numericTags.firstOrNull().orEmpty()
+                        is SqoNode -> node.destTag
+                        is FfuNode -> node.destTag
+                        else -> state.intRegisterTags.firstOrNull() ?: state.numericTags.firstOrNull().orEmpty()
+                    }
+                )
             }
             var mathSourceBLiteralText by remember(node.id) {
                 mutableStateOf(((node as? MathNode)?.sourceBLiteral ?: 2).toString())
+            }
+            var sqoStepsText by remember(node.id) {
+                mutableStateOf(((node as? SqoNode)?.steps ?: listOf(1, 2, 4, 8)).joinToString(", "))
+            }
+            var sqoMaskText by remember(node.id) {
+                mutableStateOf(((node as? SqoNode)?.mask ?: 0xFF).toString())
+            }
+            var pidSpTag by remember(node.id) {
+                mutableStateOf((node as? PidNode)?.spTag ?: state.numericTags.firstOrNull { it == "AO_Pot_1" } ?: "AO_Pot_1")
+            }
+            var pidCvTag by remember(node.id) {
+                mutableStateOf((node as? PidNode)?.cvTag ?: "Valve_CV")
             }
 
             val isMathType = selectedType in setOf(
@@ -2922,6 +3383,12 @@ private fun EditLadderNodeSheet(
             val baseQuickPicks = when {
                 selectedType == SandboxOutputType.RES -> state.timerAndCounterTags
                 selectedType == SandboxOutputType.MOV || isMathType -> state.intRegisterTags
+                selectedType == SandboxOutputType.JSR || selectedType == SandboxOutputType.SBR -> state.subroutines.map { it.name }
+                selectedType == SandboxOutputType.LBL || selectedType == SandboxOutputType.JMP -> listOf("STEP_1", "BYPASS", "LOOP_1")
+                selectedType == SandboxOutputType.BSL -> listOf("Conveyor_SR", "Reject_SR")
+                selectedType == SandboxOutputType.SQO -> listOf("Step_SQO", "Turret_SQO")
+                selectedType == SandboxOutputType.FFL || selectedType == SandboxOutputType.FFU -> listOf("Part_Queue", "Batch_FIFO")
+                selectedType == SandboxOutputType.PID -> listOf("Tank_PID", "Flow_PID")
                 else -> state.writableCoilTags
             }
             val quickPicks = remember(baseQuickPicks, tagText) {
@@ -3207,6 +3674,107 @@ private fun EditLadderNodeSheet(
                     }
                 }
 
+                if (selectedType == SandboxOutputType.BSL) {
+                    Text("Bit Input (BIT)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.addressableBoolTags.forEach { bTag ->
+                            FilterChip(selected = movSourceTag == bTag, onClick = { movSourceTag = bTag }, label = { Text(bTag) })
+                        }
+                    }
+                    Text("Shift Length (Bits)", style = MaterialTheme.typography.labelMedium, color = SteelMuted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(4L, 8L, 12L, 16L).forEach { len ->
+                            FilterChip(selected = presetValue == len, onClick = { presetValue = len }, label = { Text("${len}b") })
+                        }
+                    }
+                }
+
+                if (selectedType == SandboxOutputType.SQO) {
+                    Text("Destination Integer Tag (DEST)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        (state.intRegisterTags + "Step_No").distinct().forEach { dTag ->
+                            FilterChip(selected = mathSourceBTag == dTag, onClick = { mathSourceBTag = dTag }, label = { Text(dTag) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = sqoStepsText,
+                        onValueChange = { sqoStepsText = it },
+                        label = { Text("Step Table (comma-separated ints)") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = IndustrialCyan,
+                            unfocusedBorderColor = BorderSlate,
+                            focusedTextColor = OffWhiteText,
+                            unfocusedTextColor = OffWhiteText
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = sqoMaskText,
+                        onValueChange = { sqoMaskText = it },
+                        label = { Text("Bit Mask (dec or 0xFF)") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PanelAmber,
+                            unfocusedBorderColor = BorderSlate,
+                            focusedTextColor = OffWhiteText,
+                            unfocusedTextColor = OffWhiteText
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (selectedType == SandboxOutputType.FFL) {
+                    Text("Source Register (SRC)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.numericTags.forEach { src ->
+                            FilterChip(selected = movSourceTag == src, onClick = { movSourceTag = src }, label = { Text(src) })
+                        }
+                    }
+                    Text("Queue Capacity", style = MaterialTheme.typography.labelMedium, color = SteelMuted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(4L, 6L, 8L, 12L).forEach { cap ->
+                            FilterChip(selected = presetValue == cap, onClick = { presetValue = cap }, label = { Text("$cap") })
+                        }
+                    }
+                }
+
+                if (selectedType == SandboxOutputType.FFU) {
+                    Text("Destination Register (DEST)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        (state.intRegisterTags + "Step_No").distinct().forEach { dTag ->
+                            FilterChip(selected = mathSourceBTag == dTag, onClick = { mathSourceBTag = dTag }, label = { Text(dTag) })
+                        }
+                    }
+                    Text("Queue Capacity", style = MaterialTheme.typography.labelMedium, color = SteelMuted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(4L, 6L, 8L, 12L).forEach { cap ->
+                            FilterChip(selected = presetValue == cap, onClick = { presetValue = cap }, label = { Text("$cap") })
+                        }
+                    }
+                }
+
+                if (selectedType == SandboxOutputType.PID) {
+                    Text("Process Variable (PV)", style = MaterialTheme.typography.labelMedium, color = IndustrialCyan)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        (state.numericTags + "Tank_Level_PV").distinct().forEach { pTag ->
+                            FilterChip(selected = movSourceTag == pTag, onClick = { movSourceTag = pTag }, label = { Text(pTag) })
+                        }
+                    }
+                    Text("Setpoint (SP)", style = MaterialTheme.typography.labelMedium, color = LogixGreen)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.numericTags.forEach { sTag ->
+                            FilterChip(selected = pidSpTag == sTag, onClick = { pidSpTag = sTag }, label = { Text(sTag) })
+                        }
+                    }
+                    Text("Control Output (CV)", style = MaterialTheme.typography.labelMedium, color = PanelAmber)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        (state.intRegisterTags + "Valve_CV").distinct().forEach { cTag ->
+                            FilterChip(selected = pidCvTag == cTag, onClick = { pidCvTag = cTag }, label = { Text(cTag) })
+                        }
+                    }
+                }
+
                 val isTimer = selectedType in setOf(SandboxOutputType.TON, SandboxOutputType.TOF, SandboxOutputType.RTO)
                 val isCounter = selectedType in setOf(SandboxOutputType.CTU, SandboxOutputType.CTD)
                 if (isTimer || isCounter) {
@@ -3279,9 +3847,14 @@ private fun EditLadderNodeSheet(
                             val srcATag = when {
                                 selectedType == SandboxOutputType.MOV && movUseSourceTag -> movSourceTag
                                 isMathType && mathUseSourceATag -> mathSourceATag
+                                selectedType in setOf(SandboxOutputType.BSL, SandboxOutputType.FFL, SandboxOutputType.PID) -> movSourceTag
                                 else -> null
                             }
-                            val srcBTag = if (isMathType && mathUseSourceBTag) mathSourceBTag else null
+                            val srcBTag = when {
+                                isMathType && mathUseSourceBTag -> mathSourceBTag
+                                selectedType in setOf(SandboxOutputType.SQO, SandboxOutputType.FFU) -> mathSourceBTag
+                                else -> null
+                            }
                             val srcBLit = if (isMathType) (mathLitB ?: 1) else 1
                             onSaveOutput(
                                 selectedType,
@@ -3289,7 +3862,11 @@ private fun EditLadderNodeSheet(
                                 effectivePreset,
                                 srcATag,
                                 srcBTag,
-                                srcBLit
+                                srcBLit,
+                                parseSqoSteps(sqoStepsText),
+                                parseSqoMask(sqoMaskText),
+                                if (selectedType == SandboxOutputType.PID) pidSpTag else null,
+                                if (selectedType == SandboxOutputType.PID) pidCvTag else null
                             )
                         },
                         enabled = tagText.isNotBlank() && movReady && mathReady,
@@ -3310,6 +3887,8 @@ private fun EditLadderNodeSheet(
                 is XicNode -> SandboxInputType.XIC
                 is XioNode -> SandboxInputType.XIO
                 is OsrNode -> SandboxInputType.OSR
+                is OsfNode -> SandboxInputType.OSF
+                is OnsNode -> SandboxInputType.ONS
                 is GrtNode -> SandboxInputType.GRT
                 is LesNode -> SandboxInputType.LES
                 is EquNode -> SandboxInputType.EQU
@@ -3320,6 +3899,8 @@ private fun EditLadderNodeSheet(
                 is XicNode -> node.tag
                 is XioNode -> node.tag
                 is OsrNode -> node.outputBitTag
+                is OsfNode -> node.outputBitTag
+                is OnsNode -> node.tag
                 is GrtNode -> node.tag
                 is LesNode -> node.tag
                 is EquNode -> node.tag
@@ -3334,7 +3915,12 @@ private fun EditLadderNodeSheet(
                 else -> 50
             }
             val initialHighLimit = (node as? LimNode)?.highLimit ?: 75
-            val initialOsrStorage = (node as? OsrNode)?.storageTag ?: "OSR_SB_1"
+            val initialOsrStorage = when (node) {
+                is OsrNode -> node.storageTag
+                is OsfNode -> node.storageTag
+                is OnsNode -> node.tag
+                else -> "OSR_SB_1"
+            }
 
             var selectedType by remember(node.id) { mutableStateOf(initialType) }
             val isNumeric = selectedType in setOf(
@@ -3344,23 +3930,25 @@ private fun EditLadderNodeSheet(
                 SandboxInputType.LIM
             )
             val isLim = selectedType == SandboxInputType.LIM
-            val isOsr = selectedType == SandboxInputType.OSR
+            val isOneShotWithOb = selectedType == SandboxInputType.OSR || selectedType == SandboxInputType.OSF
+            val isOns = selectedType == SandboxInputType.ONS
+            val isEdge = isOneShotWithOb || isOns
             val baseTags = when {
                 isNumeric -> state.numericTags
-                isOsr -> state.writableCoilTags.ifEmpty { listOf("OneShot_Pulse") }
+                isOneShotWithOb -> state.writableCoilTags.ifEmpty { listOf("OneShot_Pulse") }
                 else -> state.addressableBoolTags
             }
-            val availableTags = remember(baseTags, initialTag, isNumeric, isOsr) {
+            val availableTags = remember(baseTags, initialTag, isNumeric, isOneShotWithOb) {
                 val matchesKind = (isNumeric && initialType in setOf(SandboxInputType.GRT, SandboxInputType.LES, SandboxInputType.EQU, SandboxInputType.LIM)) ||
-                    (isOsr && initialType == SandboxInputType.OSR) ||
-                    (!isNumeric && !isOsr && initialType in setOf(SandboxInputType.XIC, SandboxInputType.XIO))
+                    (isOneShotWithOb && (initialType == SandboxInputType.OSR || initialType == SandboxInputType.OSF)) ||
+                    (!isNumeric && !isOneShotWithOb && initialType in setOf(SandboxInputType.XIC, SandboxInputType.XIO))
                 if (matchesKind && initialTag.isNotBlank() && initialTag !in baseTags) {
                     listOf(initialTag) + baseTags
                 } else {
                     baseTags
                 }
             }
-            var selectedTag by remember(node.id, isNumeric, isOsr, availableTags) {
+            var selectedTag by remember(node.id, isNumeric, isOneShotWithOb, availableTags) {
                 mutableStateOf(
                     initialTag.takeIf { it in availableTags }
                         ?: availableTags.firstOrNull().orEmpty()
@@ -3444,11 +4032,11 @@ private fun EditLadderNodeSheet(
                     }
                 }
 
-                if (isOsr) {
+                if (isEdge) {
                     OutlinedTextField(
                         value = osrStorageTag,
                         onValueChange = { osrStorageTag = it },
-                        label = { Text("Storage Bit (SB)") },
+                        label = { Text(if (isOns) "ONS Edge Storage Bit" else "Storage Bit (SB)") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = IndustrialCyan,
@@ -3541,31 +4129,33 @@ private fun EditLadderNodeSheet(
                     }
                 }
 
-                Text(
-                    text = when {
-                        isNumeric -> "Numeric / INT / Analog Tag"
-                        isOsr -> "Output Bit (OB)"
-                        else -> "Address Tag"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SteelMuted
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    availableTags.forEach { tag ->
-                        FilterChip(
-                            selected = selectedTag == tag,
-                            onClick = { selectedTag = tag },
-                            label = { Text(tag) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = LogixGreenDim,
-                                selectedLabelColor = LogixGreen,
-                                containerColor = RecessedRail,
-                                labelColor = OffWhiteText
+                if (!isOns) {
+                    Text(
+                        text = when {
+                            isNumeric -> "Numeric / INT / Analog Tag"
+                            isOneShotWithOb -> "Output Bit (OB)"
+                            else -> "Address Tag"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SteelMuted
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        availableTags.forEach { tag ->
+                            FilterChip(
+                                selected = selectedTag == tag,
+                                onClick = { selectedTag = tag },
+                                label = { Text(tag) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = LogixGreenDim,
+                                    selectedLabelColor = LogixGreen,
+                                    containerColor = RecessedRail,
+                                    labelColor = OffWhiteText
+                                )
                             )
-                        )
+                        }
                     }
                 }
 
@@ -3605,14 +4195,14 @@ private fun EditLadderNodeSheet(
                         onClick = {
                             onSaveInput(
                                 selectedType,
-                                selectedTag,
+                                if (isOns) osrStorageTag else selectedTag,
                                 thresholdInt ?: 0,
-                                if (isOsr) osrStorageTag else null,
+                                if (isEdge) osrStorageTag else null,
                                 highLimitInt ?: 75
                             )
                         },
-                        enabled = selectedTag.isNotBlank() &&
-                            (!isOsr || osrStorageTag.isNotBlank()) &&
+                        enabled = (isOns || selectedTag.isNotBlank()) &&
+                            (!isEdge || osrStorageTag.isNotBlank()) &&
                             (!isNumeric || (thresholdInt != null && (!isLim || highLimitInt != null))),
                         colors = ButtonDefaults.buttonColors(containerColor = LogixGreen, contentColor = ObsidianBg),
                         shape = RoundedCornerShape(12.dp),
@@ -3630,6 +4220,21 @@ private fun EditLadderNodeSheet(
     }
 }
 
+private fun parseSqoSteps(text: String): List<Int> {
+    val parsed = text.split(',', ' ')
+        .mapNotNull { it.trim().toIntOrNull() }
+    return if (parsed.isEmpty()) listOf(1, 2, 4, 8) else parsed
+}
+
+private fun parseSqoMask(text: String): Int {
+    val trimmed = text.trim()
+    return if (trimmed.startsWith("0x", ignoreCase = true)) {
+        trimmed.substring(2).toIntOrNull(16) ?: 0xFF
+    } else {
+        trimmed.toIntOrNull() ?: 0xFF
+    }
+}
+
 private fun flattenInputNodes(nodes: List<LadderNode>): List<Pair<String, String>> {
     val result = mutableListOf<Pair<String, String>>()
     nodes.forEach { node ->
@@ -3637,6 +4242,8 @@ private fun flattenInputNodes(nodes: List<LadderNode>): List<Pair<String, String
             is XicNode -> result += "XIC(${node.tag})" to node.id
             is XioNode -> result += "XIO(${node.tag})" to node.id
             is OsrNode -> result += "OSR(${node.storageTag}->${node.outputBitTag})" to node.id
+            is OsfNode -> result += "OSF(${node.storageTag}->${node.outputBitTag})" to node.id
+            is OnsNode -> result += "ONS(${node.tag})" to node.id
             is GrtNode -> result += "GRT(${node.tag} > ${node.threshold})" to node.id
             is LesNode -> result += "LES(${node.tag} < ${node.threshold})" to node.id
             is EquNode -> result += "EQU(${node.tag} == ${node.compareValue})" to node.id
@@ -3649,6 +4256,8 @@ private fun flattenInputNodes(nodes: List<LadderNode>): List<Pair<String, String
                             is XicNode -> result += "Br${idx + 1}: XIC(${child.tag})" to child.id
                             is XioNode -> result += "Br${idx + 1}: XIO(${child.tag})" to child.id
                             is OsrNode -> result += "Br${idx + 1}: OSR(${child.storageTag}->${child.outputBitTag})" to child.id
+                            is OsfNode -> result += "Br${idx + 1}: OSF(${child.storageTag}->${child.outputBitTag})" to child.id
+                            is OnsNode -> result += "Br${idx + 1}: ONS(${child.tag})" to child.id
                             is GrtNode -> result += "Br${idx + 1}: GRT(${child.tag} > ${child.threshold})" to child.id
                             is LesNode -> result += "Br${idx + 1}: LES(${child.tag} < ${child.threshold})" to child.id
                             is EquNode -> result += "Br${idx + 1}: EQU(${child.tag} == ${child.compareValue})" to child.id
@@ -3676,6 +4285,15 @@ private fun formatOutputLabel(out: OutputInstruction): String = when (out) {
     is ResNode -> "RES(${out.tag})"
     is MovNode -> "MOV(${out.sourceTag ?: out.sourceLiteral} -> ${out.destTag})"
     is MathNode -> "${out.op.mnemonic}(${out.sourceATag ?: out.sourceALiteral} ${out.op.symbol} ${out.sourceBTag ?: out.sourceBLiteral} -> ${out.destTag})"
+    is JsrNode -> "JSR(${out.targetRoutineName})"
+    is SbrNode -> "SBR(${out.routineName})"
+    is LblNode -> "LBL(${out.labelName})"
+    is JmpNode -> "JMP(${out.targetLabel})"
+    is BslNode -> "BSL(${out.arrayTag}, ${out.bitTag})"
+    is SqoNode -> "SQO(${out.sequencerTag} -> ${out.destTag})"
+    is FflNode -> "FFL(${out.sourceTag} -> ${out.fifoTag})"
+    is FfuNode -> "FFU(${out.fifoTag} -> ${out.destTag})"
+    is PidNode -> "PID(${out.loopTag})"
 }
 
 @Composable

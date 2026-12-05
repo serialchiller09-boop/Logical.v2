@@ -60,3 +60,17 @@ data class ChallengeProgressEntity(
     val bestAttempts: Int = 1,
     val solvedAtMillis: Long? = null
 )
+
+@Entity(tableName = "exam_attempts")
+data class ExamAttemptEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val examId: String,
+    val examTitle: String,
+    val scorePercent: Int,
+    val correctCount: Int,
+    val totalCount: Int,
+    val passed: Boolean,
+    val durationSeconds: Int,
+    val timedOut: Boolean,
+    val completedAtMillis: Long
+)

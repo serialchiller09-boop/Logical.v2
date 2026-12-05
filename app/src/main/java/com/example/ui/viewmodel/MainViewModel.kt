@@ -10,6 +10,7 @@ import com.example.data.curriculum.Pathway
 import com.example.data.curriculum.RecallQuizStep
 import com.example.data.local.ChallengeProgressEntity
 import com.example.data.local.ConceptMasteryEntity
+import com.example.data.local.ExamAttemptEntity
 import com.example.data.local.NodeProgressEntity
 import com.example.data.local.UserStatsEntity
 import com.example.data.repository.ProgressRepository
@@ -44,6 +45,7 @@ data class MainUiState(
     val pathways: List<Pathway> = CurriculumCatalog.pathways,
     val nodeProgress: Map<String, NodeProgressEntity> = emptyMap(),
     val challengeProgress: Map<String, ChallengeProgressEntity> = emptyMap(),
+    val examAttempts: List<ExamAttemptEntity> = emptyList(),
     val userStats: UserStatsEntity = UserStatsEntity(),
     val armedConcepts: List<MemoryShieldConceptItem> = emptyList(),
     val dueConceptsCount: Int = 0,
@@ -70,9 +72,10 @@ class MainViewModel(
 
     val uiState: StateFlow<MainUiState> = combine(
         coreDataFlow,
+        repository.examAttempts,
         selectedCategory,
         memorySession
-    ) { core, category, session ->
+    ) { core, examAttempts, category, session ->
         val progressMap = core.first
         val masteryList = core.second
         val (stats, challengeMap) = core.third
@@ -94,6 +97,7 @@ class MainViewModel(
             pathways = CurriculumCatalog.pathways,
             nodeProgress = progressMap,
             challengeProgress = challengeMap,
+            examAttempts = examAttempts,
             userStats = stats,
             armedConcepts = armed,
             dueConceptsCount = dueCount,
@@ -197,6 +201,7 @@ class LogicalViewModelFactory(
             modelClass.isAssignableFrom(LessonViewModel::class.java) -> LessonViewModel(repository) as T
             modelClass.isAssignableFrom(SandboxViewModel::class.java) -> SandboxViewModel(sandboxRepository, repository) as T
             modelClass.isAssignableFrom(TroubleshootingViewModel::class.java) -> TroubleshootingViewModel(repository) as T
+            modelClass.isAssignableFrom(CertificationViewModel::class.java) -> CertificationViewModel(repository) as T
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }

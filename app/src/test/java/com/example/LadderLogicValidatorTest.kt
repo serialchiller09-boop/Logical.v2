@@ -168,7 +168,7 @@ class LadderLogicValidatorTest {
         assertTrue("Parallel Output Branches" in titles)
 
         KnowledgeTemplateCatalog.templates.forEach { template ->
-            val issues = LadderLogicValidator.validate(template.program.rungs)
+            val issues = LadderLogicValidator.validateProgram(template.program)
             assertTrue(
                 "Expected zero validation issues for ${template.title} but found: $issues",
                 issues.isEmpty()

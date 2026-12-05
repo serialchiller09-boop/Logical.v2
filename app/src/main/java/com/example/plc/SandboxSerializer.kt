@@ -10,20 +10,25 @@ data class SandboxWorkspaceSnapshot(
     val analogValues: Map<String, Int>,
     val inputStates: Map<String, Boolean>,
     val forcedTags: Map<String, Boolean> = emptyMap(),
-    val intValues: Map<String, Int> = emptyMap()
+    val intValues: Map<String, Int> = emptyMap(),
+    val subroutines: List<PlcRoutine> = emptyList(),
+    val activeRoutineId: String = LadderProgram.MAIN_ROUTINE_ID,
+    val processModel: ProcessPlantModel = ProcessPlantModel.NONE
 )
 
 /**
- * Pure-Kotlin JSON serializer/deserializer for Sandbox workspaces.
- * Avoids Android-only org.json dependencies so round-trip serialization works
- * identically on device and in JVM unit tests.
+ * Pure-Kotlin JSON serializer/deserializer (v3) for Sandbox workspaces.
+ * Backward compatible with v1/v2 flat `rungs` snapshots while adding multi-routine
+ * subroutines, process plant model, and all advanced instruction nodes.
  */
 object SandboxSerializer {
 
     fun encode(snapshot: SandboxWorkspaceSnapshot): String = buildString {
         append('{')
-        appendKey("version"); append(2); append(',')
+        appendKey("version"); append(3); append(',')
         appendKey("programTitle"); appendJsonString(snapshot.programTitle); append(',')
+        appendKey("activeRoutineId"); appendJsonString(snapshot.activeRoutineId); append(',')
+        appendKey("processModel"); appendJsonString(snapshot.processModel.name); append(',')
 
         appendKey("tags"); append('[')
         snapshot.tags.forEachIndexed { idx, tag ->
@@ -41,6 +46,25 @@ object SandboxSerializer {
             appendRung(rung)
         }
         append("],")
+
+        if (snapshot.subroutines.isNotEmpty()) {
+            appendKey("subroutines"); append('[')
+            snapshot.subroutines.forEachIndexed { idx, routine ->
+                if (idx > 0) append(',')
+                append('{')
+                appendKey("id"); appendJsonString(routine.id); append(',')
+                appendKey("name"); appendJsonString(routine.name); append(',')
+                appendKey("kind"); appendJsonString(routine.kind.name); append(',')
+                appendKey("rungs"); append('[')
+                routine.rungs.forEachIndexed { rIdx, r ->
+                    if (rIdx > 0) append(',')
+                    appendRung(r)
+                }
+                append(']')
+                append('}')
+            }
+            append("],")
+        }
 
         appendKey("analogValues"); append('{')
         snapshot.analogValues.entries.forEachIndexed { idx, (k, v) ->
@@ -82,6 +106,10 @@ object SandboxSerializer {
         return runCatching {
             val root = JsonReader(json).parseObject()
             val title = root["programTitle"] as? String ?: "Custom I/O Sandbox"
+            val activeRoutineId = root["activeRoutineId"] as? String ?: LadderProgram.MAIN_ROUTINE_ID
+            val processModelName = root["processModel"] as? String ?: ProcessPlantModel.NONE.name
+            val processModel = ProcessPlantModel.entries.firstOrNull { it.name == processModelName }
+                ?: ProcessPlantModel.NONE
 
             val rawTags = (root["tags"] as? List<*>) ?: emptyList<Any?>()
             val tags = rawTags.mapNotNull { item ->
@@ -97,6 +125,20 @@ object SandboxSerializer {
             val rungs = rawRungs.mapIndexedNotNull { idx, item ->
                 val obj = item as? Map<*, *> ?: return@mapIndexedNotNull null
                 parseRung(obj, fallbackIndex = idx)
+            }
+
+            val rawSubs = (root["subroutines"] as? List<*>) ?: emptyList<Any?>()
+            val subroutines = rawSubs.mapNotNull { item ->
+                val obj = item as? Map<*, *> ?: return@mapNotNull null
+                val id = obj["id"] as? String ?: return@mapNotNull null
+                val name = obj["name"] as? String ?: id
+                val kindStr = obj["kind"] as? String ?: RoutineKind.SUBROUTINE.name
+                val kind = RoutineKind.entries.firstOrNull { it.name == kindStr } ?: RoutineKind.SUBROUTINE
+                val subRungsRaw = (obj["rungs"] as? List<*>) ?: emptyList<Any?>()
+                val subRungs = subRungsRaw.mapIndexedNotNull { rIdx, rItem ->
+                    (rItem as? Map<*, *>)?.let { parseRung(it, fallbackIndex = rIdx) }
+                }
+                PlcRoutine(id = id, name = name, kind = kind, rungs = subRungs)
             }
 
             val analogObj = (root["analogValues"] as? Map<*, *>) ?: emptyMap<Any?, Any?>()
@@ -142,7 +184,10 @@ object SandboxSerializer {
                 analogValues = analogValues,
                 inputStates = inputStates,
                 forcedTags = forcedTags,
-                intValues = intValues
+                intValues = intValues,
+                subroutines = subroutines,
+                activeRoutineId = activeRoutineId,
+                processModel = processModel
             )
         }.getOrNull()
     }
@@ -211,6 +256,17 @@ object SandboxSerializer {
                 appendKey("id"); appendJsonString(node.id); append(',')
                 appendKey("storageTag"); appendJsonString(node.storageTag); append(',')
                 appendKey("outputBitTag"); appendJsonString(node.outputBitTag)
+            }
+            is OsfNode -> {
+                appendKey("type"); appendJsonString("OSF"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("storageTag"); appendJsonString(node.storageTag); append(',')
+                appendKey("outputBitTag"); appendJsonString(node.outputBitTag)
+            }
+            is OnsNode -> {
+                appendKey("type"); appendJsonString("ONS"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("tag"); appendJsonString(node.tag)
             }
             is ParallelBranchNode -> {
                 appendKey("type"); appendJsonString("PARALLEL"); append(',')
@@ -300,6 +356,72 @@ object SandboxSerializer {
                 appendKey("sourceBLiteral"); append(node.sourceBLiteral); append(',')
                 appendKey("destTag"); appendJsonString(node.destTag)
             }
+            is JsrNode -> {
+                appendKey("type"); appendJsonString("JSR"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("targetRoutineId"); appendJsonString(node.targetRoutineId); append(',')
+                appendKey("targetRoutineName"); appendJsonString(node.targetRoutineName)
+            }
+            is SbrNode -> {
+                appendKey("type"); appendJsonString("SBR"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("routineName"); appendJsonString(node.routineName)
+            }
+            is LblNode -> {
+                appendKey("type"); appendJsonString("LBL"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("labelName"); appendJsonString(node.labelName)
+            }
+            is JmpNode -> {
+                appendKey("type"); appendJsonString("JMP"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("targetLabel"); appendJsonString(node.targetLabel)
+            }
+            is BslNode -> {
+                appendKey("type"); appendJsonString("BSL"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("arrayTag"); appendJsonString(node.arrayTag); append(',')
+                appendKey("bitTag"); appendJsonString(node.bitTag); append(',')
+                appendKey("length"); append(node.length)
+            }
+            is SqoNode -> {
+                appendKey("type"); appendJsonString("SQO"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("sequencerTag"); appendJsonString(node.sequencerTag); append(',')
+                appendKey("destTag"); appendJsonString(node.destTag); append(',')
+                appendKey("mask"); append(node.mask); append(',')
+                appendKey("steps"); append('[')
+                node.steps.forEachIndexed { idx, s ->
+                    if (idx > 0) append(',')
+                    append(s)
+                }
+                append(']')
+            }
+            is FflNode -> {
+                appendKey("type"); appendJsonString("FFL"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("fifoTag"); appendJsonString(node.fifoTag); append(',')
+                appendKey("sourceTag"); appendJsonString(node.sourceTag); append(',')
+                appendKey("capacity"); append(node.capacity)
+            }
+            is FfuNode -> {
+                appendKey("type"); appendJsonString("FFU"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("fifoTag"); appendJsonString(node.fifoTag); append(',')
+                appendKey("destTag"); appendJsonString(node.destTag); append(',')
+                appendKey("capacity"); append(node.capacity)
+            }
+            is PidNode -> {
+                appendKey("type"); appendJsonString("PID"); append(',')
+                appendKey("id"); appendJsonString(node.id); append(',')
+                appendKey("loopTag"); appendJsonString(node.loopTag); append(',')
+                appendKey("pvTag"); appendJsonString(node.pvTag); append(',')
+                appendKey("spTag"); appendJsonString(node.spTag); append(',')
+                appendKey("cvTag"); appendJsonString(node.cvTag); append(',')
+                appendKey("kp"); append(node.kp); append(',')
+                appendKey("ki"); append(node.ki); append(',')
+                appendKey("kd"); append(node.kd)
+            }
         }
         append('}')
     }
@@ -360,6 +482,15 @@ object SandboxSerializer {
                 val storageTag = obj["storageTag"] as? String ?: return null
                 val outputBitTag = obj["outputBitTag"] as? String ?: return null
                 OsrNode(id = id, storageTag = storageTag, outputBitTag = outputBitTag)
+            }
+            "OSF" -> {
+                val storageTag = obj["storageTag"] as? String ?: return null
+                val outputBitTag = obj["outputBitTag"] as? String ?: return null
+                OsfNode(id = id, storageTag = storageTag, outputBitTag = outputBitTag)
+            }
+            "ONS" -> {
+                val tag = obj["tag"] as? String ?: return null
+                OnsNode(id = id, tag = tag)
             }
             "PARALLEL" -> {
                 val rawBranches = (obj["branches"] as? List<*>) ?: return null
@@ -428,6 +559,60 @@ object SandboxSerializer {
                     sourceBLiteral = sourceBLiteral,
                     destTag = destTag
                 )
+            }
+            "JSR" -> {
+                val targetRoutineId = obj["targetRoutineId"] as? String ?: return null
+                val targetRoutineName = obj["targetRoutineName"] as? String ?: targetRoutineId
+                JsrNode(id = id, targetRoutineId = targetRoutineId, targetRoutineName = targetRoutineName)
+            }
+            "SBR" -> {
+                val routineName = obj["routineName"] as? String ?: "SBR"
+                SbrNode(id = id, routineName = routineName)
+            }
+            "LBL" -> {
+                val labelName = obj["labelName"] as? String ?: return null
+                LblNode(id = id, labelName = labelName)
+            }
+            "JMP" -> {
+                val targetLabel = obj["targetLabel"] as? String ?: return null
+                JmpNode(id = id, targetLabel = targetLabel)
+            }
+            "BSL" -> {
+                val arrayTag = obj["arrayTag"] as? String ?: return null
+                val bitTag = obj["bitTag"] as? String ?: return null
+                val length = (obj["length"] as? Number)?.toInt() ?: 8
+                BslNode(id = id, arrayTag = arrayTag, bitTag = bitTag, length = length.coerceIn(1, 16))
+            }
+            "SQO" -> {
+                val sequencerTag = obj["sequencerTag"] as? String ?: return null
+                val destTag = obj["destTag"] as? String ?: return null
+                val mask = (obj["mask"] as? Number)?.toInt() ?: 0xFF
+                val steps = ((obj["steps"] as? List<*>) ?: emptyList<Any?>())
+                    .mapNotNull { (it as? Number)?.toInt() }
+                    .ifEmpty { listOf(1, 2, 4, 8) }
+                SqoNode(id = id, sequencerTag = sequencerTag, destTag = destTag, mask = mask, steps = steps)
+            }
+            "FFL" -> {
+                val fifoTag = obj["fifoTag"] as? String ?: return null
+                val sourceTag = obj["sourceTag"] as? String ?: return null
+                val capacity = (obj["capacity"] as? Number)?.toInt() ?: 8
+                FflNode(id = id, fifoTag = fifoTag, sourceTag = sourceTag, capacity = capacity.coerceIn(1, 16))
+            }
+            "FFU" -> {
+                val fifoTag = obj["fifoTag"] as? String ?: return null
+                val destTag = obj["destTag"] as? String ?: return null
+                val capacity = (obj["capacity"] as? Number)?.toInt() ?: 8
+                FfuNode(id = id, fifoTag = fifoTag, destTag = destTag, capacity = capacity.coerceIn(1, 16))
+            }
+            "PID" -> {
+                val loopTag = obj["loopTag"] as? String ?: return null
+                val pvTag = obj["pvTag"] as? String ?: return null
+                val spTag = obj["spTag"] as? String ?: return null
+                val cvTag = obj["cvTag"] as? String ?: return null
+                val kp = (obj["kp"] as? Number)?.toFloat() ?: 1.6f
+                val ki = (obj["ki"] as? Number)?.toFloat() ?: 0.35f
+                val kd = (obj["kd"] as? Number)?.toFloat() ?: 0.15f
+                PidNode(id = id, loopTag = loopTag, pvTag = pvTag, spTag = spTag, cvTag = cvTag, kp = kp, ki = ki, kd = kd)
             }
             else -> null
         }

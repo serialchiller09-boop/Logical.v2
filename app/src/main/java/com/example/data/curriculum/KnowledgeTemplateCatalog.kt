@@ -1,11 +1,13 @@
 package com.example.data.curriculum
 
+import com.example.plc.BslNode
 import com.example.plc.CtdNode
 import com.example.plc.CtuNode
 import com.example.plc.EquNode
 import com.example.plc.GrtNode
 import com.example.plc.IoControlSpec
 import com.example.plc.IoControlType
+import com.example.plc.JsrNode
 import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LesNode
@@ -18,8 +20,14 @@ import com.example.plc.OteNode
 import com.example.plc.OtlNode
 import com.example.plc.OtuNode
 import com.example.plc.ParallelBranchNode
+import com.example.plc.PidNode
+import com.example.plc.PlcRoutine
+import com.example.plc.ProcessPlantModel
 import com.example.plc.ResNode
+import com.example.plc.RoutineKind
 import com.example.plc.RtoNode
+import com.example.plc.SbrNode
+import com.example.plc.SqoNode
 import com.example.plc.TofNode
 import com.example.plc.TonNode
 import com.example.plc.XicNode
@@ -760,6 +768,196 @@ object KnowledgeTemplateCatalog {
                 "Flip Aux_Switch ON: LED_G1 and LED_A1 energize immediately while Run_Tmr counts 2.0s to light LED_G2."
             ),
             commonMistake = "Duplicating identical input rungs three separate times, wasting scan time and making future edits error-prone."
+        ),
+        KnowledgeTemplate(
+            id = "kb_bsl_conveyor",
+            title = "BSL Reject Bit Shift",
+            shortCode = "BSL",
+            category = KnowledgeTemplateCategory.MOTOR_CONTROL,
+            difficulty = "Intermediate",
+            summary = "Shifts reject flags down an 8-station conveyor on every Index_Pulse rising edge and diverts parts at station bit 3.",
+            benchTemplateId = "bench_bsl_conveyor",
+            program = LadderProgram(
+                title = "BSL Conveyor Reject Shift",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Load Bad_Part into bit 0 and shift left on Index_Pulse",
+                        inputs = listOf(XicNode("kb_bsl_1", "Start_PB")),
+                        outputs = listOf(BslNode("kb_bsl_blk", arrayTag = "Reject_SR", bitTag = "Aux_Switch", length = 8))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Energize diverter LED_A1 when Reject_SR.3 = 1",
+                        inputs = listOf(XicNode("kb_bsl_2", "Reject_SR.3")),
+                        outputs = listOf(OteNode("kb_bsl_o1", "LED_A1"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Start_PB", "Start_PB", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Aux_Switch", "Aux_Switch", IoControlType.SELECTOR_SWITCH, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Start_PB", "Encoder index pulse (rising edge shifts BSL)", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Aux_Switch", "Bad-part camera inspect bit loaded into bit 0", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("LED_A1", "Diverter solenoid active at station 3", SandboxTagKind.LED_AMBER)
+            ),
+            studyWalkthrough = listOf(
+                "Turn Aux_Switch ON (bad part) and pulse Start_PB once: Reject_SR bit 0 captures 1.",
+                "Turn Aux_Switch OFF and pulse Start_PB 3 more times so the bad-part bit marches 0 -> 1 -> 2 -> 3.",
+                "When Reject_SR.3 turns true, Amber LED_A1 fires the reject diverter."
+            ),
+            commonMistake = "Driving BSL with a sustained sensor instead of a 1-scan edge or encoder pulse."
+        ),
+        KnowledgeTemplate(
+            id = "kb_sqo_sequencer",
+            title = "SQO Drum Sequencer",
+            shortCode = "SQO",
+            category = KnowledgeTemplateCategory.DATA_MATH,
+            difficulty = "Advanced",
+            summary = "Steps through a 4-word output table with AND mask 0x0F on each rising pulse, setting .DN after completing step 4.",
+            benchTemplateId = "bench_sqo_sequencer",
+            program = LadderProgram(
+                title = "SQO 4-Step Drum Sequencer",
+                initialIntTags = mapOf("Drum_Word" to 0),
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Advance Drum_Seq through 4 steps on Start_PB edge",
+                        inputs = listOf(XicNode("kb_sqo_1", "Start_PB")),
+                        outputs = listOf(SqoNode("kb_sqo_blk", "Drum_Seq", "Drum_Word", mask = 0x0F, steps = listOf(1, 2, 4, 8)))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Light LED_G1 on Drum_Seq.DN",
+                        inputs = listOf(XicNode("kb_sqo_2", "Drum_Seq.DN")),
+                        outputs = listOf(OteNode("kb_sqo_o1", "LED_G1"))
+                    )
+                )
+            ),
+            ioControls = listOf(
+                IoControlSpec("Start_PB", "Start_PB", IoControlType.MOMENTARY_NO, false)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Start_PB", "Step advance pushbutton", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Drum_Word", "Masked output integer pattern (1, 2, 4, 8)", SandboxTagKind.INT_REG),
+                KnowledgeTemplateTagInfo("LED_G1", "Sequence Done lamp (.DN)", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "Each rising pulse on Start_PB increments Drum_Seq.POS from 1 to 4.",
+                "Drum_Word receives (steps[pos] AND 0x0F) on each advance.",
+                "On step 4, Drum_Seq.DN turns ON to signal cycle completion."
+            ),
+            commonMistake = "Setting Mask = 0x00, which zeros every output bit written to Dest."
+        ),
+        KnowledgeTemplate(
+            id = "kb_pid_tank_loop",
+            title = "PID Closed-Loop Tank",
+            shortCode = "PID",
+            category = KnowledgeTemplateCategory.SAFETY_ANALOG,
+            difficulty = "Advanced",
+            summary = "Closed-loop PID tank fill controller tracking AO_Pot_1 setpoint with anti-windup Valve_CV clamping (0–100%).",
+            benchTemplateId = "bench_pid_tank",
+            program = LadderProgram(
+                title = "PID Tank Level Controller",
+                initialAnalogTags = mapOf("AO_Pot_1" to 65),
+                initialIntTags = mapOf("Tank_Level_PV" to 20, "Valve_CV" to 0),
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "PID fills Tank_Level_PV toward AO_Pot_1",
+                        inputs = listOf(XicNode("kb_pid_1", "Aux_Switch")),
+                        outputs = listOf(PidNode("kb_pid_blk", "Tank_PID", "Tank_Level_PV", "AO_Pot_1", "Valve_CV", kp = 1.6f, ki = 0.35f, kd = 0.12f))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "High level warning above 85%",
+                        inputs = listOf(GrtNode("kb_pid_grt", "Tank_Level_PV", 85)),
+                        outputs = listOf(OteNode("kb_pid_o1", "LED_A1"))
+                    )
+                ),
+                processModel = ProcessPlantModel.TANK_FILL
+            ),
+            ioControls = listOf(
+                IoControlSpec("Aux_Switch", "Aux_Switch", IoControlType.SELECTOR_SWITCH, true)
+            ),
+            analogValues = mapOf("AO_Pot_1" to 65, "AO_Pot_2" to 0),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("AO_Pot_1", "Target level Setpoint (SP 0–100%)", SandboxTagKind.ANALOG_POT),
+                KnowledgeTemplateTagInfo("Tank_Level_PV", "Measured tank level Process Variable (%)", SandboxTagKind.INT_REG),
+                KnowledgeTemplateTagInfo("Valve_CV", "PID Control Variable fill valve command (0–100%)", SandboxTagKind.INT_REG)
+            ),
+            studyWalkthrough = listOf(
+                "With Aux_Switch ON, PID computes Error = SP - PV every 50ms scan.",
+                "Valve_CV modulates from 0 to 100%, raising Tank_Level_PV smoothly in the Process Plant.",
+                "Open the Trend & PID tab in Sandbox to tune Kp, Ki, and Kd live on the chart."
+            ),
+            commonMistake = "Leaving Ki aggressive without derivative damping, causing level oscillation around setpoint."
+        ),
+        KnowledgeTemplate(
+            id = "kb_jsr_subroutine",
+            title = "JSR Modular Subroutine",
+            shortCode = "JSR/SBR",
+            category = KnowledgeTemplateCategory.MOTOR_CONTROL,
+            difficulty = "Advanced",
+            summary = "Calls a dedicated SafetyCheck subroutine via JSR from MainRoutine and gates LED_G1 on the returned permit bit.",
+            benchTemplateId = "bench_jsr_subroutine",
+            program = LadderProgram(
+                title = "JSR Modular Subroutine",
+                rungs = listOf(
+                    LadderRung(
+                        index = 0,
+                        comment = "Call SafetyCheck subroutine when Aux_Switch is ON",
+                        inputs = listOf(XicNode("kb_jsr_1", "Aux_Switch")),
+                        outputs = listOf(JsrNode("kb_jsr_call", "SafetyCheck", "SafetyCheck"))
+                    ),
+                    LadderRung(
+                        index = 1,
+                        comment = "Run LED_G1 when Sub_Permit returned TRUE",
+                        inputs = listOf(
+                            XicNode("kb_jsr_2", "Aux_Switch"),
+                            XicNode("kb_jsr_3", "Sub_Permit")
+                        ),
+                        outputs = listOf(OteNode("kb_jsr_o1", "LED_G1"))
+                    )
+                ),
+                subroutines = listOf(
+                    PlcRoutine(
+                        id = "SafetyCheck",
+                        name = "SafetyCheck",
+                        kind = RoutineKind.SUBROUTINE,
+                        rungs = listOf(
+                            LadderRung(
+                                index = 0,
+                                comment = "Set Sub_Permit while Stop_NC is closed",
+                                inputs = listOf(XicNode("kb_jsr_s1", "Stop_NC")),
+                                outputs = listOf(
+                                    SbrNode("kb_jsr_sbr", "SafetyCheck"),
+                                    OteNode("kb_jsr_so", "Sub_Permit")
+                                )
+                            )
+                        )
+                    )
+                ),
+                processModel = ProcessPlantModel.CNC_AXIS
+            ),
+            ioControls = listOf(
+                IoControlSpec("Aux_Switch", "Aux_Switch", IoControlType.SELECTOR_SWITCH, true),
+                IoControlSpec("Stop_NC", "Stop_NC", IoControlType.MOMENTARY_NC, true)
+            ),
+            tagGuide = listOf(
+                KnowledgeTemplateTagInfo("Aux_Switch", "JSR execution enable", SandboxTagKind.SELECTOR),
+                KnowledgeTemplateTagInfo("Stop_NC", "Interlock inside SafetyCheck subroutine", SandboxTagKind.INPUT_NC),
+                KnowledgeTemplateTagInfo("Sub_Permit", "Coil written by SafetyCheck SBR", SandboxTagKind.COIL_BOOL),
+                KnowledgeTemplateTagInfo("LED_G1", "Spindle ready output in MainRoutine", SandboxTagKind.LED_GREEN)
+            ),
+            studyWalkthrough = listOf(
+                "MainRoutine scans Rung 0 and executes JSR(SafetyCheck) whenever Aux_Switch is true.",
+                "Execution jumps to SafetyCheck, checks Stop_NC, updates Sub_Permit, and returns to MainRoutine Rung 1.",
+                "Check the routine tabs in Sandbox to edit MainRoutine and SafetyCheck independently."
+            ),
+            commonMistake = "Calling a subroutine conditionally without considering that unscanned OTE coils freeze in their last state."
         )
     )
 

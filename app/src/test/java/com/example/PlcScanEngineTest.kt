@@ -657,8 +657,13 @@ class PlcScanEngineTest {
     }
 
     @Test
-    fun `curriculum catalog has 5 pathways and 15 nodes`() {
-        assertEquals(5, CurriculumCatalog.pathways.size)
-        assertEquals(15, CurriculumCatalog.allNodes.size)
+    fun `curriculum catalog has 8 pathways and 23 nodes`() {
+        assertEquals(8, CurriculumCatalog.pathways.size)
+        assertEquals(23, CurriculumCatalog.allNodes.size)
+        val labObjectives = CurriculumCatalog.allNodes
+            .flatMap { it.steps }
+            .filterIsInstance<com.example.data.curriculum.InteractiveLabStep>()
+            .map { it.objectiveId }
+        assertTrue(labObjectives.all { it.isNotBlank() })
     }
 }

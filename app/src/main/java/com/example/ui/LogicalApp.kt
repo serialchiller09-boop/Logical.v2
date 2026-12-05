@@ -46,6 +46,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.ui.screens.CertificationExamScreen
 import com.example.ui.screens.KnowledgeBankScreen
 import com.example.ui.screens.LessonScreen
 import com.example.ui.screens.MemoryShieldScreen
@@ -60,6 +61,7 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.OffWhiteText
 import com.example.ui.theme.PanelAmber
 import com.example.ui.theme.SteelMuted
+import com.example.ui.viewmodel.CertificationViewModel
 import com.example.ui.viewmodel.LessonViewModel
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.SandboxViewModel
@@ -71,6 +73,7 @@ object Routes {
     const val SANDBOX = "sandbox"
     const val BANK = "bank"
     const val TROUBLESHOOTING = "troubleshooting"
+    const val CERTIFICATION = "certification"
     const val LESSON_ARG = "nodeId"
     const val LESSON_PATTERN = "lesson/{$LESSON_ARG}"
     const val BENCH_ARG = "templateId"
@@ -124,7 +127,8 @@ fun LogicalApp(
     mainViewModel: MainViewModel,
     lessonViewModel: LessonViewModel,
     sandboxViewModel: SandboxViewModel,
-    troubleshootingViewModel: TroubleshootingViewModel
+    troubleshootingViewModel: TroubleshootingViewModel,
+    certificationViewModel: CertificationViewModel
 ) {
     val navController = rememberNavController()
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
@@ -190,6 +194,7 @@ fun LogicalApp(
                         lessonViewModel = lessonViewModel,
                         sandboxViewModel = sandboxViewModel,
                         troubleshootingViewModel = troubleshootingViewModel,
+                        certificationViewModel = certificationViewModel,
                         onOpenMemoryTab = { navigateTab(Routes.MEMORY) },
                         onOpenSandboxTab = { navigateTab(Routes.SANDBOX) }
                     )
@@ -248,6 +253,7 @@ fun LogicalApp(
                         lessonViewModel = lessonViewModel,
                         sandboxViewModel = sandboxViewModel,
                         troubleshootingViewModel = troubleshootingViewModel,
+                        certificationViewModel = certificationViewModel,
                         onOpenMemoryTab = { navigateTab(Routes.MEMORY) },
                         onOpenSandboxTab = { navigateTab(Routes.SANDBOX) }
                     )
@@ -286,6 +292,7 @@ private fun LogicalNavHost(
     lessonViewModel: LessonViewModel,
     sandboxViewModel: SandboxViewModel,
     troubleshootingViewModel: TroubleshootingViewModel,
+    certificationViewModel: CertificationViewModel,
     onOpenMemoryTab: () -> Unit,
     onOpenSandboxTab: () -> Unit
 ) {
@@ -300,7 +307,8 @@ private fun LogicalNavHost(
                 uiState = uiState,
                 onOpenLesson = { nodeId -> navController.navigate(Routes.lesson(nodeId)) },
                 onOpenMemoryTab = onOpenMemoryTab,
-                onOpenTroubleshooting = { navController.navigate(Routes.TROUBLESHOOTING) }
+                onOpenTroubleshooting = { navController.navigate(Routes.TROUBLESHOOTING) },
+                onOpenCertification = { navController.navigate(Routes.CERTIFICATION) }
             )
         }
         composable(Routes.MEMORY) {
@@ -331,6 +339,12 @@ private fun LogicalNavHost(
         composable(Routes.TROUBLESHOOTING) {
             TroubleshootingScreen(
                 viewModel = troubleshootingViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.CERTIFICATION) {
+            CertificationExamScreen(
+                viewModel = certificationViewModel,
                 onBack = { navController.popBackStack() }
             )
         }

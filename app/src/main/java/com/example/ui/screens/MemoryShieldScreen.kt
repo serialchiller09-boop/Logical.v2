@@ -101,7 +101,7 @@ fun MemoryShieldScreen(
                     color = OffWhiteText
                 )
                 Text(
-                    text = "Spaced repetition recall before PLC rules fade",
+                    text = "60-second spaced recall drills",
                     style = MaterialTheme.typography.labelSmall,
                     color = SteelMuted
                 )
@@ -121,7 +121,7 @@ fun MemoryShieldScreen(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(48.dp)
                                 .background(
                                     if (uiState.dueConceptsCount > 0) PanelAmberDim else LogixGreenDim,
                                     CircleShape
@@ -131,7 +131,7 @@ fun MemoryShieldScreen(
                                 imageVector = Icons.Filled.Shield,
                                 contentDescription = "Shield Status",
                                 tint = if (uiState.dueConceptsCount > 0) PanelAmber else LogixGreen,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
@@ -145,14 +145,14 @@ fun MemoryShieldScreen(
                             color = OffWhiteText,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = if (uiState.armedConcepts.isEmpty()) {
-                                "Complete Pathway modules to arm personalized spaced repetition, or run a 4-question PLC diagnostic drill now."
+                                "4 quick PLC questions • ~60 seconds"
                             } else if (uiState.dueConceptsCount > 0) {
-                                "${uiState.dueConceptsCount} concepts are ready for a 60-second recharge."
+                                "${uiState.dueConceptsCount} due • 60s recharge"
                             } else {
-                                "All ${uiState.armedConcepts.size} armed concepts are strong. Boost anytime for bonus XP."
+                                "All ${uiState.armedConcepts.size} skills strong • Boost for +XP"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = SteelMuted,
@@ -350,6 +350,18 @@ private fun MemoryReviewSessionView(
                     Icon(Icons.Filled.Close, contentDescription = "Close Review", tint = SteelMuted)
                 }
             }
+
+            LinearProgressIndicator(
+                progress = {
+                    (session.currentIndex + 1).toFloat() / session.questions.size.coerceAtLeast(1)
+                },
+                color = IndustrialCyan,
+                trackColor = RecessedRail,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+            )
 
             Text(
                 text = question.question,

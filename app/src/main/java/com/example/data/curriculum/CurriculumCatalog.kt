@@ -3,13 +3,17 @@ package com.example.data.curriculum
 object CurriculumCatalog {
 
     val pathways: List<Pathway> =
-        CurriculumPathwaysPart1.pathways + CurriculumPathwaysPart2.pathways
+        CurriculumPathwaysPart1.pathways +
+            CurriculumPathwaysPart2.pathways +
+            CurriculumPathwaysPart3.pathways
 
     val allNodes: List<LessonNode> = pathways.flatMap { it.nodes }
 
-    val conceptReferences: List<ConceptReference> = CurriculumPathwaysPart2.conceptReferences
+    val conceptReferences: List<ConceptReference> =
+        CurriculumPathwaysPart2.conceptReferences + CurriculumPathwaysPart3.conceptReferences
 
-    val benchTemplates: List<BenchTemplate> = CurriculumPathwaysPart2.benchTemplates
+    val benchTemplates: List<BenchTemplate> =
+        CurriculumPathwaysPart2.benchTemplates + CurriculumPathwaysPart3.benchTemplates
 
     val allQuizzes: List<RecallQuizStep> =
         allNodes.flatMap { it.steps }.filterIsInstance<RecallQuizStep>()
@@ -83,6 +87,31 @@ object CurriculumCatalog {
         }
         "obj_capstone_batch" -> LabObjectiveChecker { snap, _ ->
             (snap.counters["Mix_Batches"]?.acc ?: 0) >= 1
+        }
+        "obj_analog_high_trip" -> LabObjectiveChecker { snap, history ->
+            snap.boolTags["High_Temp_Alarm"] == true && "Safe_Band_OK" in history.tagsEverTrue
+        }
+        "obj_lim_band" -> LabObjectiveChecker { _, history ->
+            "Band_Healthy" in history.tagsEverTrue && "Out_Of_Band" in history.tagsEverTrue
+        }
+        "obj_osf_pulse" -> LabObjectiveChecker { snap, _ ->
+            snap.boolTags["Part_Cleared"] == true
+        }
+        "obj_math_scale" -> LabObjectiveChecker { snap, _ ->
+            (snap.intTags["Scaled_RPM"] ?: 0) >= 1200 && snap.boolTags["High_Speed_OK"] == true
+        }
+        "obj_sqo_step" -> LabObjectiveChecker { snap, _ ->
+            snap.sequencers["Seq_Ctrl"]?.dn == true && snap.boolTags["Cycle_Done"] == true
+        }
+        "obj_fifo_cycle" -> LabObjectiveChecker { snap, _ ->
+            (snap.intTags["Active_Job"] ?: 0) == 42 &&
+                (snap.fifos["Part_Queue"]?.items?.size ?: 0) >= 1
+        }
+        "obj_jsr_subroutine" -> LabObjectiveChecker { snap, _ ->
+            "SafetyCheck" in snap.executedRoutineIds && snap.boolTags["Machine_Ready"] == true
+        }
+        "obj_pid_settle" -> LabObjectiveChecker { snap, _ ->
+            (snap.intTags["Tank_Level_PV"] ?: 0) >= 45 && snap.boolTags["Level_Reached"] == true
         }
         else -> LabObjectiveChecker { _, _ -> true }
     }

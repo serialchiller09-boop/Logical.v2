@@ -39,23 +39,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.plc.BslNode
 import com.example.plc.CtdNode
 import com.example.plc.CtuNode
 import com.example.plc.EquNode
+import com.example.plc.FflNode
+import com.example.plc.FfuNode
 import com.example.plc.GrtNode
+import com.example.plc.JsrNode
 import com.example.plc.LadderNode
+import com.example.plc.LadderProgram
 import com.example.plc.LadderRung
 import com.example.plc.LesNode
 import com.example.plc.LimNode
 import com.example.plc.MathNode
 import com.example.plc.MovNode
+import com.example.plc.OnsNode
+import com.example.plc.OsfNode
 import com.example.plc.OsrNode
 import com.example.plc.OteNode
 import com.example.plc.OtlNode
 import com.example.plc.OtuNode
 import com.example.plc.ParallelBranchNode
+import com.example.plc.PidNode
 import com.example.plc.PlcSnapshot
 import com.example.plc.RtoNode
+import com.example.plc.SqoNode
 import com.example.plc.TofNode
 import com.example.plc.TonNode
 import com.example.plc.XicNode
@@ -93,11 +102,14 @@ data class ScanWaveformSample(
 
 object WaveformChannelExtractor {
     const val MAX_HISTORY_SAMPLES = 36
+    const val MAX_TREND_SAMPLES = 150
     const val MAX_CHANNELS = 6
 
     fun extractChannels(
         rungs: List<LadderRung>,
-        snapshot: PlcSnapshot
+        snapshot: PlcSnapshot,
+        program: LadderProgram? = null,
+        maxChannels: Int = MAX_CHANNELS
     ): List<WaveformChannelSpec> {
         val seen = linkedSetOf<String>()
         val outputs = mutableListOf<WaveformChannelSpec>()
@@ -128,6 +140,8 @@ object WaveformChannelExtractor {
                     is XicNode -> addInput(node.tag)
                     is XioNode -> addInput(node.tag)
                     is OsrNode -> addOutput(node.outputBitTag)
+                    is OsfNode -> addOutput(node.outputBitTag)
+                    is OnsNode -> addOutput(node.tag)
                     is GrtNode -> addNumeric(node.tag)
                     is LesNode -> addNumeric(node.tag)
                     is EquNode -> addNumeric(node.tag)
@@ -138,7 +152,8 @@ object WaveformChannelExtractor {
             }
         }
 
-        rungs.forEach { rung ->
+        val allRungs = program?.allRoutines()?.flatMap { it.rungs } ?: rungs
+        allRungs.forEach { rung ->
             rung.outputs.forEach { out ->
                 when (out) {
                     is OteNode -> addOutput(out.tag)
@@ -158,27 +173,51 @@ object WaveformChannelExtractor {
                         out.sourceATag?.let { addNumeric(it) }
                         out.sourceBTag?.let { addNumeric(it) }
                     }
+                    is BslNode -> {
+                        addInput(out.bitTag)
+                        addNumeric(out.arrayTag)
+                        addOutput("${out.arrayTag}.UL")
+                    }
+                    is SqoNode -> {
+                        addNumeric(out.destTag)
+                        addNumeric("${out.sequencerTag}.POS")
+                    }
+                    is FflNode -> {
+                        addNumeric(out.sourceTag)
+                        addNumeric("${out.fifoTag}.LEN")
+                    }
+                    is FfuNode -> {
+                        addNumeric(out.destTag)
+                        addNumeric("${out.fifoTag}.LEN")
+                    }
+                    is PidNode -> {
+                        addNumeric(out.pvTag)
+                        addNumeric(out.spTag)
+                        addNumeric(out.cvTag)
+                    }
                     else -> Unit
                 }
             }
             scanInputs(rung.inputs)
         }
 
-        // Balance outputs, numerics, and inputs within MAX_CHANNELS
+        // Balance outputs, numerics, and inputs within maxChannels
         val combined = mutableListOf<WaveformChannelSpec>()
-        combined += outputs.take(3)
-        combined += numerics.take(2)
+        val halfOut = (maxChannels / 2).coerceAtLeast(2)
+        val halfNum = (maxChannels / 2).coerceAtLeast(2)
+        combined += outputs.take(halfOut)
+        combined += numerics.take(halfNum)
         combined += inputs
-        if (combined.size < MAX_CHANNELS) {
-            outputs.drop(3).forEach { if (combined.size < MAX_CHANNELS) combined += it }
-            numerics.drop(2).forEach { if (combined.size < MAX_CHANNELS) combined += it }
+        if (combined.size < maxChannels) {
+            outputs.drop(halfOut).forEach { if (combined.size < maxChannels) combined += it }
+            numerics.drop(halfNum).forEach { if (combined.size < maxChannels) combined += it }
         }
         if (combined.isEmpty()) {
-            snapshot.boolTags.keys.take(MAX_CHANNELS).forEach { key ->
+            snapshot.boolTags.keys.take(maxChannels).forEach { key ->
                 combined += WaveformChannelSpec(key, key, WaveformChannelKind.OUTPUT_BIT)
             }
         }
-        return combined.take(MAX_CHANNELS)
+        return combined.take(maxChannels)
     }
 
     fun captureSample(
@@ -205,14 +244,15 @@ object WaveformChannelExtractor {
     fun appendSample(
         history: List<ScanWaveformSample>,
         channels: List<WaveformChannelSpec>,
-        snapshot: PlcSnapshot
+        snapshot: PlcSnapshot,
+        maxHistory: Int = MAX_HISTORY_SAMPLES
     ): List<ScanWaveformSample> {
         val sample = captureSample(channels, snapshot)
         val last = history.lastOrNull()
         val updated = when {
             last == null || snapshot.scanCount < last.scanCount -> listOf(sample)
             snapshot.scanCount == last.scanCount -> history.dropLast(1) + sample
-            else -> (history + sample).takeLast(MAX_HISTORY_SAMPLES)
+            else -> (history + sample).takeLast(maxHistory)
         }
         return updated
     }
@@ -238,6 +278,21 @@ object WaveformChannelExtractor {
                     else -> false
                 }
             }
+            snapshot.shiftRegisters[base]?.let { sr ->
+                if (member == "UL") return sr.unloadedBit
+                val bitIdx = member.toIntOrNull()
+                if (bitIdx != null) return sr.bits.getOrElse(bitIdx) { false }
+            }
+            snapshot.sequencers[base]?.let { sq ->
+                if (member == "DN") return sq.dn
+            }
+            snapshot.fifos[base]?.let { q ->
+                return when (member) {
+                    "EM" -> q.em
+                    "DN" -> q.dn
+                    else -> false
+                }
+            }
         }
         return snapshot.boolTags[tag] == true
     }
@@ -253,6 +308,30 @@ object WaveformChannelExtractor {
             } else if (member == "PRE") {
                 snapshot.timers[base]?.let { return it.presetMs.toInt() }
                 snapshot.counters[base]?.let { return it.preset }
+            }
+            snapshot.sequencers[base]?.let { sq ->
+                return when (member) {
+                    "POS" -> sq.pos
+                    "LEN" -> sq.length
+                    "OUT" -> sq.currentWord
+                    else -> 0
+                }
+            }
+            snapshot.fifos[base]?.let { q ->
+                return when (member) {
+                    "POS", "LEN", "COUNT" -> q.items.size
+                    "VAL", "OUT" -> q.lastUnloaded
+                    else -> 0
+                }
+            }
+            snapshot.pidLoops[base]?.let { p ->
+                return when (member) {
+                    "PV" -> p.pv.toInt()
+                    "SP" -> p.sp.toInt()
+                    "CV" -> p.cv.toInt()
+                    "ERR" -> p.error.toInt()
+                    else -> 0
+                }
             }
         }
         return snapshot.intTags[tag] ?: snapshot.analogTags[tag] ?: 0

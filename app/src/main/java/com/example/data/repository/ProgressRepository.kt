@@ -3,6 +3,7 @@ package com.example.data.repository
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.local.ChallengeProgressEntity
 import com.example.data.local.ConceptMasteryEntity
+import com.example.data.local.ExamAttemptEntity
 import com.example.data.local.LogicalDao
 import com.example.data.local.NodeProgressEntity
 import com.example.data.local.UserStatsEntity
@@ -22,6 +23,9 @@ class ProgressRepository(private val dao: LogicalDao) {
 
     val challengeProgressMap: Flow<Map<String, ChallengeProgressEntity>> =
         dao.observeAllChallengeProgress().map { list -> list.associateBy { it.challengeId } }
+
+    val examAttempts: Flow<List<ExamAttemptEntity>> =
+        dao.observeExamAttempts()
 
     suspend fun ensureInitialized() {
         val firstNodeId = CurriculumCatalog.allNodes.firstOrNull()?.id ?: return
@@ -225,5 +229,52 @@ class ProgressRepository(private val dao: LogicalDao) {
             )
         )
         return true
+    }
+
+    suspend fun recordExamAttempt(
+        examId: String,
+        examTitle: String,
+        scorePercent: Int,
+        correctCount: Int,
+        totalCount: Int,
+        passed: Boolean,
+        durationSeconds: Int,
+        timedOut: Boolean,
+        xpReward: Int,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        ensureInitialized()
+        val priorPasses = dao.getExamAttemptsForExam(examId).any { it.passed }
+        dao.insertExamAttempt(
+            ExamAttemptEntity(
+                examId = examId,
+                examTitle = examTitle,
+                scorePercent = scorePercent,
+                correctCount = correctCount,
+                totalCount = totalCount,
+                passed = passed,
+                durationSeconds = durationSeconds,
+                timedOut = timedOut,
+                completedAtMillis = nowMillis
+            )
+        )
+        if (passed && xpReward > 0) {
+            val stats = dao.getUserStats() ?: UserStatsEntity()
+            val todayEpoch = nowMillis / 86_400_000L
+            val nextStreak = when {
+                stats.lastActiveEpochDay == 0L -> 1
+                stats.lastActiveEpochDay == todayEpoch -> stats.currentStreakDays.coerceAtLeast(1)
+                stats.lastActiveEpochDay == todayEpoch - 1L -> stats.currentStreakDays + 1
+                else -> 1
+            }
+            val bonus = if (priorPasses) (xpReward / 4).coerceAtLeast(25) else xpReward
+            dao.upsertUserStats(
+                stats.copy(
+                    totalXp = stats.totalXp + bonus,
+                    currentStreakDays = nextStreak,
+                    lastActiveEpochDay = todayEpoch
+                )
+            )
+        }
     }
 }

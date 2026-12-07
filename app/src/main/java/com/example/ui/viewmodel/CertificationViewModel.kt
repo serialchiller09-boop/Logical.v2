@@ -7,6 +7,8 @@ import com.example.data.curriculum.CertPracticalItem
 import com.example.data.curriculum.CertificationCatalog
 import com.example.data.curriculum.CertificationExamSpec
 import com.example.data.curriculum.CertificationQuestionItem
+import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.ReviewConceptLinks
 import com.example.data.local.ExamAttemptEntity
 import com.example.data.repository.ProgressRepository
 import com.example.plc.BslNode
@@ -54,10 +56,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+data class CertReviewTarget(
+    val conceptId: String,
+    val mnemonic: String,
+    val fullName: String,
+    val lessonId: String?,
+    val lessonTitle: String?
+)
+
 data class CertGradedQuestionResult(
     val question: CertificationQuestionItem,
     val passed: Boolean,
-    val candidateSummary: String
+    val candidateSummary: String,
+    val reviewTargets: List<CertReviewTarget> = emptyList()
 )
 
 data class CertificationUiState(
@@ -335,13 +346,23 @@ class CertificationViewModel(
                     val chosen = state.mcqAnswers[q.id]
                     val ok = chosen == q.correctIndex
                     val summary = chosen?.let { q.options.getOrNull(it) } ?: "No answer selected"
-                    CertGradedQuestionResult(question = q, passed = ok, candidateSummary = summary)
+                    CertGradedQuestionResult(
+                        question = q,
+                        passed = ok,
+                        candidateSummary = summary,
+                        reviewTargets = if (ok) emptyList() else reviewTargetsFor(q)
+                    )
                 }
                 is CertPracticalItem -> {
                     val edited = state.practicalPrograms[q.id] ?: q.faultyProgram
                     val ok = q.evaluateProgram(edited, q.ioControls)
                     val summary = if (ok) "Live PLC scan checks passed" else "Circuit failed live verification"
-                    CertGradedQuestionResult(question = q, passed = ok, candidateSummary = summary)
+                    CertGradedQuestionResult(
+                        question = q,
+                        passed = ok,
+                        candidateSummary = summary,
+                        reviewTargets = if (ok) emptyList() else reviewTargetsFor(q)
+                    )
                 }
             }
         }
@@ -351,6 +372,10 @@ class CertificationViewModel(
         val pct = ((correct.toFloat() / total) * 100f).toInt()
         val passed = pct >= exam.passingPercent
         val elapsedSeconds = (exam.timeLimitSeconds - state.remainingSeconds).coerceIn(1, exam.timeLimitSeconds)
+        val missedConceptIds = graded
+            .filter { !it.passed }
+            .flatMap { it.reviewTargets.map { target -> target.conceptId } }
+            .distinct()
 
         _uiState.update {
             it.copy(
@@ -377,7 +402,24 @@ class CertificationViewModel(
                     timedOut = timedOut,
                     xpReward = exam.xpReward
                 )
+                if (missedConceptIds.isNotEmpty()) {
+                    repo.flagConceptsForReview(missedConceptIds)
+                }
             }
+        }
+    }
+
+    private fun reviewTargetsFor(question: CertificationQuestionItem): List<CertReviewTarget> {
+        return ReviewConceptLinks.resolveExamConcepts(question).mapNotNull { conceptId ->
+            val concept = CurriculumCatalog.findConcept(conceptId) ?: return@mapNotNull null
+            val lesson = CurriculumCatalog.findLessonForConcept(conceptId)
+            CertReviewTarget(
+                conceptId = concept.id,
+                mnemonic = concept.mnemonic,
+                fullName = concept.fullName,
+                lessonId = lesson?.id,
+                lessonTitle = lesson?.title
+            )
         }
     }
 

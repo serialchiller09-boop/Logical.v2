@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.ReviewConceptLinks
 import com.example.data.curriculum.TroubleshootingCatalog
 import com.example.data.curriculum.TroubleshootingChallenge
 import com.example.data.curriculum.TroubleshootingVerificationResult
@@ -74,6 +76,14 @@ enum class RepairOutputType(val mnemonic: String) {
     JSR("JSR")
 }
 
+data class TroubleshootingReviewTarget(
+    val conceptId: String,
+    val mnemonic: String,
+    val fullName: String,
+    val lessonId: String?,
+    val lessonTitle: String?
+)
+
 data class TroubleshootingUiState(
     val challenges: List<TroubleshootingChallenge> = TroubleshootingCatalog.challenges,
     val activeChallenge: TroubleshootingChallenge = TroubleshootingCatalog.challenges.first(),
@@ -89,6 +99,7 @@ data class TroubleshootingUiState(
     val hintVisible: Boolean = false,
     val attemptCount: Int = 0,
     val verificationResult: TroubleshootingVerificationResult? = null,
+    val reviewTargets: List<TroubleshootingReviewTarget> = emptyList(),
     val solvedChallengeIds: Set<String> = emptySet(),
     val statusMessage: String? = null
 )
@@ -143,6 +154,7 @@ class TroubleshootingViewModel(
                 hintVisible = false,
                 attemptCount = 0,
                 verificationResult = null,
+                reviewTargets = emptyList(),
                 statusMessage = null
             )
         }
@@ -172,6 +184,7 @@ class TroubleshootingViewModel(
                 analogValues = challenge.analogValues,
                 validationIssues = LadderLogicValidator.validateProgram(programForValidation),
                 verificationResult = null,
+                reviewTargets = emptyList(),
                 statusMessage = "Restored original faulty circuit"
             )
         }
@@ -525,6 +538,7 @@ class TroubleshootingViewModel(
                 selectedRungIndex = nextSelected,
                 validationIssues = LadderLogicValidator.validateProgram(validatedProgram),
                 verificationResult = null,
+                reviewTargets = emptyList(),
                 statusMessage = "Deleted Rung ${rungIndex.toString().padStart(4, '0')}"
             )
         }
@@ -550,6 +564,12 @@ class TroubleshootingViewModel(
         ) ?: challenge.verifyFix(state.rungs, challenge.ioControls)
         val nextAttempts = state.attemptCount + 1
 
+        val reviewTargets = if (result.passed) {
+            emptyList()
+        } else {
+            reviewTargetsFor(challenge)
+        }
+
         _uiState.update { current ->
             val updatedSolved = if (result.passed) {
                 current.solvedChallengeIds + challenge.id
@@ -559,27 +579,44 @@ class TroubleshootingViewModel(
             current.copy(
                 attemptCount = nextAttempts,
                 verificationResult = result,
+                reviewTargets = reviewTargets,
                 solvedChallengeIds = updatedSolved,
                 statusMessage = result.summary
             )
         }
 
-        if (result.passed) {
-            progressRepository?.let { repo ->
-                viewModelScope.launch {
+        progressRepository?.let { repo ->
+            viewModelScope.launch {
+                if (result.passed) {
                     repo.completeChallenge(
                         challengeId = challenge.id,
                         xpReward = challenge.xpReward,
                         attempts = nextAttempts
                     )
+                } else if (reviewTargets.isNotEmpty()) {
+                    repo.flagConceptsForReview(reviewTargets.map { it.conceptId })
                 }
             }
         }
         return result
     }
 
+    private fun reviewTargetsFor(challenge: TroubleshootingChallenge): List<TroubleshootingReviewTarget> {
+        return ReviewConceptLinks.resolveChallengeConcepts(challenge).mapNotNull { conceptId ->
+            val concept = CurriculumCatalog.findConcept(conceptId) ?: return@mapNotNull null
+            val lesson = CurriculumCatalog.findLessonForConcept(conceptId)
+            TroubleshootingReviewTarget(
+                conceptId = concept.id,
+                mnemonic = concept.mnemonic,
+                fullName = concept.fullName,
+                lessonId = lesson?.id,
+                lessonTitle = lesson?.title
+            )
+        }
+    }
+
     fun dismissVerificationResult() {
-        _uiState.update { it.copy(verificationResult = null) }
+        _uiState.update { it.copy(verificationResult = null, reviewTargets = emptyList()) }
     }
 
     private fun updateRungs(
@@ -598,6 +635,7 @@ class TroubleshootingViewModel(
                 rungs = updated,
                 validationIssues = LadderLogicValidator.validateProgram(validatedProgram),
                 verificationResult = null,
+                reviewTargets = emptyList(),
                 statusMessage = status
             )
         }

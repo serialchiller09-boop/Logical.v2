@@ -28,6 +28,10 @@ object CurriculumCatalog {
     fun findConcept(conceptId: String): ConceptReference? =
         conceptReferences.firstOrNull { it.id == conceptId }
 
+    /** First lesson node that teaches the concept, used for miss revisit deep-links. */
+    fun findLessonForConcept(conceptId: String): LessonNode? =
+        allNodes.firstOrNull { conceptId in it.conceptIds }
+
     fun findBenchTemplate(templateId: String): BenchTemplate =
         benchTemplates.firstOrNull { it.id == templateId } ?: benchTemplates.first()
 

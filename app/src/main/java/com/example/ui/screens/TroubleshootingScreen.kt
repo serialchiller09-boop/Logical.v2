@@ -180,6 +180,8 @@ private data class FlattenedEditableInput(
 fun TroubleshootingScreen(
     viewModel: TroubleshootingViewModel,
     onBack: () -> Unit,
+    onOpenLesson: (String) -> Unit = {},
+    onOpenMemory: () -> Unit = {},
     initialChallengeId: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -738,9 +740,12 @@ fun TroubleshootingScreen(
                         starsEarned = stars,
                         xpReward = activeChallenge.xpReward,
                         hasNextChallenge = nextChallenge != null,
+                        reviewTargets = state.reviewTargets,
                         onNextChallenge = {
                             nextChallenge?.let { viewModel.loadChallenge(it.id) }
-                        }
+                        },
+                        onOpenLesson = onOpenLesson,
+                        onOpenMemory = onOpenMemory
                     )
                 }
             } else {
@@ -2029,7 +2034,10 @@ private fun VerificationResultCard(
     starsEarned: Int,
     xpReward: Int,
     hasNextChallenge: Boolean,
-    onNextChallenge: () -> Unit
+    reviewTargets: List<com.example.ui.viewmodel.TroubleshootingReviewTarget> = emptyList(),
+    onNextChallenge: () -> Unit,
+    onOpenLesson: (String) -> Unit = {},
+    onOpenMemory: () -> Unit = {}
 ) {
     val accent = if (result.passed) LogixGreen else FaultRed
     val container = if (result.passed) LogixGreenDim.copy(alpha = 0.55f) else FaultRedDim.copy(alpha = 0.5f)
@@ -2137,6 +2145,48 @@ private fun VerificationResultCard(
                         }
                     }
                 }
+            }
+
+            if (!result.passed && reviewTargets.isNotEmpty()) {
+                Text(
+                    text = "Revisit related concepts",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PanelAmber
+                )
+                reviewTargets.forEach { target ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${target.mnemonic} • ${target.fullName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OffWhiteText,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("troubleshoot_review_concept_${target.conceptId}")
+                        )
+                        if (target.lessonId != null) {
+                            Text(
+                                text = "Lesson",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IndustrialCyan,
+                                modifier = Modifier
+                                    .clickable { onOpenLesson(target.lessonId) }
+                                    .testTag("troubleshoot_open_lesson_${target.conceptId}")
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "Drill in Memory Shield",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = IndustrialCyan,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenMemory)
+                        .testTag("troubleshoot_open_memory")
+                )
             }
 
             if (result.passed && hasNextChallenge) {

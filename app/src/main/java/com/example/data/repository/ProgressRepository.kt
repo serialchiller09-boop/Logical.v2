@@ -150,6 +150,29 @@ class ProgressRepository(private val dao: LogicalDao) {
         }
     }
 
+    /**
+     * Marks related curriculum concepts due after exam or troubleshooting misses.
+     * Applies a failed recall so Memory Shield prioritizes them without a new schema.
+     */
+    suspend fun flagConceptsForReview(
+        conceptIds: Collection<String>,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        if (conceptIds.isEmpty()) return
+        ensureInitialized()
+        conceptIds.distinct().forEach { conceptId ->
+            if (CurriculumCatalog.findConcept(conceptId) == null) return@forEach
+            val existing = dao.getConceptMastery(conceptId)
+            val updated = Sm2Scheduler.recordReview(
+                existing = existing,
+                conceptId = conceptId,
+                wasCorrect = false,
+                nowMillis = nowMillis
+            )
+            dao.upsertConceptMastery(updated)
+        }
+    }
+
     suspend fun completeChallenge(
         challengeId: String,
         xpReward: Int,

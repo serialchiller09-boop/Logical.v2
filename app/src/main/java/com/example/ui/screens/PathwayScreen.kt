@@ -265,7 +265,8 @@ private fun TopTelemetryHeader(
                         text = "Lvl ${rank.levelNumber} • ${rank.title}",
                         style = MaterialTheme.typography.labelSmall,
                         color = IndustrialCyan,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -299,12 +300,17 @@ private fun TopTelemetryHeader(
                 text = rank.nextRankTitle?.let { "Next Rank: $it (${rank.nextRankXp} XP)" }
                     ?: "Max Rank Reached • Automation Ace",
                 style = MaterialTheme.typography.labelSmall,
-                color = SteelMuted
+                color = SteelMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "$completedCount/$totalNodes Missions",
                 style = MaterialTheme.typography.labelSmall,
-                color = LogixGreen
+                color = LogixGreen,
+                maxLines = 1
             )
         }
         Spacer(modifier = Modifier.height(4.dp))

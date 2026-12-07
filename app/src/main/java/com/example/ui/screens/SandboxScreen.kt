@@ -1622,17 +1622,21 @@ private fun RungBuilderCard(
         Column(modifier = Modifier.padding(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "RUNG BUILDER",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = LogixGreen
+                    color = LogixGreen,
+                    maxLines = 1,
+                    modifier = Modifier.padding(end = 6.dp)
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
                 ) {
                     IconButton(
                         onClick = { onMoveRungUp(state.selectedRungIndex) },
@@ -1708,32 +1712,33 @@ private fun RungBuilderCard(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(2.dp))
-                    OutlinedButton(
-                        onClick = onAddRung,
-                        border = BorderStroke(
-                            if (highlightAddRung) 2.dp else 1.dp,
-                            if (highlightAddRung) IndustrialCyan else LogixGreen.copy(alpha = 0.6f)
-                        ),
-                        shape = RoundedCornerShape(9.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("sandbox_add_rung_button")
-                    ) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = null,
-                            tint = if (highlightAddRung) IndustrialCyan else LogixGreen,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = if (highlightAddRung) "+ Rung ★" else "Rung",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (highlightAddRung) IndustrialCyan else LogixGreen
-                        )
-                    }
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                OutlinedButton(
+                    onClick = onAddRung,
+                    border = BorderStroke(
+                        if (highlightAddRung) 2.dp else 1.dp,
+                        if (highlightAddRung) IndustrialCyan else LogixGreen.copy(alpha = 0.6f)
+                    ),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("sandbox_add_rung_button")
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = null,
+                        tint = if (highlightAddRung) IndustrialCyan else LogixGreen,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = if (highlightAddRung) "+ Rung ★" else "Rung",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (highlightAddRung) IndustrialCyan else LogixGreen,
+                        maxLines = 1
+                    )
                 }
             }
 

@@ -2,5 +2,5 @@
   "name": "Logical",
   "description": "Step-by-step Allen-Bradley ladder logic microlearning app with an interactive PLC rung simulator, spaced repetition Memory Shield, and Knowledge Bank.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

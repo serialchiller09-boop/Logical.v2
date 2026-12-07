@@ -13,6 +13,7 @@ import com.example.data.local.ConceptMasteryEntity
 import com.example.data.local.ExamAttemptEntity
 import com.example.data.local.NodeProgressEntity
 import com.example.data.local.UserStatsEntity
+import com.example.data.repository.ConceptDueReason
 import com.example.data.repository.ProgressRepository
 import com.example.data.repository.SandboxProgramRepository
 import com.example.data.repository.Sm2Scheduler
@@ -28,8 +29,25 @@ data class MemoryShieldConceptItem(
     val reference: ConceptReference,
     val mastery: ConceptMasteryEntity,
     val effectiveStrength: Int,
-    val isDue: Boolean
+    val isDue: Boolean,
+    val dueReason: ConceptDueReason,
+    val dueSummary: String,
+    val relatedLessonId: String?
 )
+
+data class ProgressNextAction(
+    val title: String,
+    val detail: String,
+    val kind: ProgressNextActionKind,
+    val targetId: String? = null
+)
+
+enum class ProgressNextActionKind {
+    MEMORY_DRILL,
+    LESSON,
+    TROUBLESHOOTING,
+    CERTIFICATION
+}
 
 data class MemorySessionState(
     val isActive: Boolean = false,
@@ -48,8 +66,10 @@ data class MainUiState(
     val examAttempts: List<ExamAttemptEntity> = emptyList(),
     val userStats: UserStatsEntity = UserStatsEntity(),
     val armedConcepts: List<MemoryShieldConceptItem> = emptyList(),
+    val dueConcepts: List<MemoryShieldConceptItem> = emptyList(),
     val dueConceptsCount: Int = 0,
     val overallShieldPercent: Int = 100,
+    val nextPracticeActions: List<ProgressNextAction> = emptyList(),
     val selectedCategory: ConceptCategory? = null,
     val memorySession: MemorySessionState = MemorySessionState()
 )
@@ -82,16 +102,30 @@ class MainViewModel(
         val now = System.currentTimeMillis()
         val armed = masteryList.mapNotNull { entity ->
             val ref = CurriculumCatalog.findConcept(entity.conceptId) ?: return@mapNotNull null
-            val effStrength = Sm2Scheduler.effectiveStrength(entity, now)
+            val due = Sm2Scheduler.evaluateDue(entity, now)
             MemoryShieldConceptItem(
                 reference = ref,
                 mastery = entity,
-                effectiveStrength = effStrength,
-                isDue = now >= entity.nextReviewMillis || effStrength < 80
+                effectiveStrength = due.effectiveStrength,
+                isDue = due.isDue,
+                dueReason = due.reason,
+                dueSummary = due.summary,
+                relatedLessonId = CurriculumCatalog.findLessonForConcept(ref.id)?.id
             )
-        }
-        val dueCount = armed.count { it.isDue }
+        }.sortedWith(
+            compareByDescending<MemoryShieldConceptItem> { it.isDue }
+                .thenBy { it.effectiveStrength }
+                .thenBy { it.mastery.nextReviewMillis }
+        )
+        val dueConcepts = armed.filter { it.isDue }
+        val dueCount = dueConcepts.size
         val avgStrength = if (armed.isEmpty()) 100 else armed.map { it.effectiveStrength }.average().toInt()
+        val nextActions = buildNextPracticeActions(
+            dueConcepts = dueConcepts,
+            progressMap = progressMap,
+            challengeMap = challengeMap,
+            examAttempts = examAttempts
+        )
 
         MainUiState(
             pathways = CurriculumCatalog.pathways,
@@ -100,8 +134,10 @@ class MainViewModel(
             examAttempts = examAttempts,
             userStats = stats,
             armedConcepts = armed,
+            dueConcepts = dueConcepts,
             dueConceptsCount = dueCount,
             overallShieldPercent = avgStrength,
+            nextPracticeActions = nextActions,
             selectedCategory = category,
             memorySession = session
         )
@@ -124,7 +160,10 @@ class MainViewModel(
     fun startMemoryShieldSession() {
         val armed = uiState.value.armedConcepts
         val prioritizedConceptIds = armed
-            .sortedBy { it.effectiveStrength }
+            .sortedWith(
+                compareByDescending<MemoryShieldConceptItem> { it.isDue }
+                    .thenBy { it.effectiveStrength }
+            )
             .map { it.reference.id }
 
         val pool = if (prioritizedConceptIds.isEmpty()) {
@@ -141,6 +180,78 @@ class MainViewModel(
             questions = pool,
             currentIndex = 0
         )
+    }
+
+    companion object {
+        internal fun buildNextPracticeActions(
+            dueConcepts: List<MemoryShieldConceptItem>,
+            progressMap: Map<String, NodeProgressEntity>,
+            challengeMap: Map<String, ChallengeProgressEntity>,
+            examAttempts: List<ExamAttemptEntity>
+        ): List<ProgressNextAction> {
+            val actions = mutableListOf<ProgressNextAction>()
+
+            if (dueConcepts.isNotEmpty()) {
+                val top = dueConcepts.first()
+                actions += ProgressNextAction(
+                    title = "Recharge ${top.reference.mnemonic}",
+                    detail = top.dueSummary,
+                    kind = ProgressNextActionKind.MEMORY_DRILL,
+                    targetId = top.reference.id
+                )
+                top.relatedLessonId?.let { lessonId ->
+                    val lesson = CurriculumCatalog.findNode(lessonId)
+                    if (lesson != null) {
+                        actions += ProgressNextAction(
+                            title = "Revisit ${lesson.title}",
+                            detail = "Lesson linked to ${top.reference.mnemonic}",
+                            kind = ProgressNextActionKind.LESSON,
+                            targetId = lesson.id
+                        )
+                    }
+                }
+            }
+
+            val nextLesson = CurriculumCatalog.allNodes.firstOrNull { node ->
+                val progress = progressMap[node.id]
+                val unlocked = progress?.isUnlocked == true ||
+                    (node.id == CurriculumCatalog.allNodes.firstOrNull()?.id)
+                unlocked && progress?.isCompleted != true
+            }
+            if (nextLesson != null && actions.none { it.kind == ProgressNextActionKind.LESSON && it.targetId == nextLesson.id }) {
+                actions += ProgressNextAction(
+                    title = "Continue ${nextLesson.title}",
+                    detail = "Next unlocked mission",
+                    kind = ProgressNextActionKind.LESSON,
+                    targetId = nextLesson.id
+                )
+            }
+
+            val unsolvedChallenge = com.example.data.curriculum.TroubleshootingCatalog.challenges
+                .firstOrNull { challengeMap[it.id]?.isSolved != true }
+            if (unsolvedChallenge != null && actions.size < 3) {
+                actions += ProgressNextAction(
+                    title = "Troubleshoot ${unsolvedChallenge.title}",
+                    detail = unsolvedChallenge.category,
+                    kind = ProgressNextActionKind.TROUBLESHOOTING,
+                    targetId = unsolvedChallenge.id
+                )
+            }
+
+            val passedExamIds = examAttempts.filter { it.passed }.map { it.examId }.toSet()
+            val nextExam = com.example.data.curriculum.CertificationCatalog.exams
+                .firstOrNull { it.id !in passedExamIds }
+            if (nextExam != null && actions.size < 3) {
+                actions += ProgressNextAction(
+                    title = "Sit ${nextExam.title}",
+                    detail = "Timed certification • ${nextExam.tierLabel}",
+                    kind = ProgressNextActionKind.CERTIFICATION,
+                    targetId = nextExam.id
+                )
+            }
+
+            return actions.take(3)
+        }
     }
 
     fun selectMemoryOption(index: Int) {

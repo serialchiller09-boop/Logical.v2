@@ -71,6 +71,7 @@ fun MemoryShieldScreen(
     onSubmitAnswer: () -> Unit,
     onNextQuestion: () -> Unit,
     onCloseSession: () -> Unit,
+    onOpenLesson: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val session = uiState.memorySession
@@ -207,8 +208,14 @@ fun MemoryShieldScreen(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = GunmetalSurface,
-                    border = BorderStroke(1.dp, BorderSlate),
-                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                    border = BorderStroke(
+                        1.dp,
+                        if (item.isDue) PanelAmber.copy(alpha = 0.55f) else BorderSlate
+                    ),
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth()
+                        .testTag("memory_concept_${item.reference.id}")
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
@@ -247,6 +254,13 @@ fun MemoryShieldScreen(
                                 color = color
                             )
                         }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = item.dueSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (item.isDue) PanelAmber else SteelMuted,
+                            modifier = Modifier.testTag("memory_due_reason_${item.reference.id}")
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         LinearProgressIndicator(
                             progress = { (item.effectiveStrength / 100f).coerceIn(0f, 1f) },
@@ -257,6 +271,18 @@ fun MemoryShieldScreen(
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
                         )
+                        if (item.isDue && item.relatedLessonId != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Open related lesson",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = IndustrialCyan,
+                                modifier = Modifier
+                                    .clickable { onOpenLesson(item.relatedLessonId) }
+                                    .padding(vertical = 2.dp)
+                                    .testTag("memory_open_lesson_${item.reference.id}")
+                            )
+                        }
                     }
                 }
             }

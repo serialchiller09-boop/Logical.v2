@@ -82,6 +82,9 @@ import com.example.ui.theme.PanelAmberDim
 import com.example.ui.theme.RecessedRail
 import com.example.ui.theme.SteelMuted
 import com.example.ui.viewmodel.MainUiState
+import com.example.ui.viewmodel.MemoryShieldConceptItem
+import com.example.ui.viewmodel.ProgressNextAction
+import com.example.ui.viewmodel.ProgressNextActionKind
 import kotlinx.coroutines.launch
 
 @Composable
@@ -148,6 +151,15 @@ fun PathwayScreen(
                         onStartLesson = onOpenLesson,
                         onOpenTroubleshooting = onOpenTroubleshooting,
                         onOpenMemory = onOpenMemoryTab
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ProgressFeedbackCard(
+                        dueConcepts = uiState.dueConcepts,
+                        nextActions = uiState.nextPracticeActions,
+                        onOpenMemory = onOpenMemoryTab,
+                        onOpenLesson = onOpenLesson,
+                        onOpenTroubleshooting = onOpenTroubleshooting,
+                        onOpenCertification = onOpenCertification
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     QuickModesActionRow(
@@ -447,6 +459,123 @@ private fun NextShiftMissionHeroCard(
                     text = ctaText,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressFeedbackCard(
+    dueConcepts: List<MemoryShieldConceptItem>,
+    nextActions: List<ProgressNextAction>,
+    onOpenMemory: () -> Unit,
+    onOpenLesson: (String) -> Unit,
+    onOpenTroubleshooting: () -> Unit,
+    onOpenCertification: () -> Unit
+) {
+    if (dueConcepts.isEmpty() && nextActions.isEmpty()) return
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = GunmetalSurface,
+        border = BorderStroke(1.dp, BorderSlate),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("progress_feedback_card")
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(12.dp)
+        ) {
+            Text(
+                text = "PROGRESS FEEDBACK",
+                style = MaterialTheme.typography.labelMedium,
+                color = IndustrialCyan
+            )
+
+            if (dueConcepts.isNotEmpty()) {
+                Text(
+                    text = "${dueConcepts.size} concept${if (dueConcepts.size == 1) "" else "s"} due",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = OffWhiteText
+                )
+                dueConcepts.take(3).forEach { item ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("progress_due_${item.reference.id}")
+                    ) {
+                        Text(
+                            text = "${item.reference.mnemonic} • ${item.reference.fullName}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OffWhiteText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = item.dueSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PanelAmber,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Text(
+                    text = "Open Memory Shield",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = IndustrialCyan,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenMemory)
+                        .padding(vertical = 2.dp)
+                        .testTag("progress_open_memory")
+                )
+            }
+
+            if (nextActions.isNotEmpty()) {
+                Text(
+                    text = "Work on next",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SteelMuted
+                )
+                nextActions.forEachIndexed { index, action ->
+                    val onClick = {
+                        when (action.kind) {
+                            ProgressNextActionKind.MEMORY_DRILL -> onOpenMemory()
+                            ProgressNextActionKind.LESSON -> action.targetId?.let(onOpenLesson)
+                            ProgressNextActionKind.TROUBLESHOOTING -> onOpenTroubleshooting()
+                            ProgressNextActionKind.CERTIFICATION -> onOpenCertification()
+                        }
+                        Unit
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ElevatedCard,
+                        border = BorderStroke(1.dp, BorderSlate),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onClick)
+                            .testTag("progress_next_action_$index")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = action.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OffWhiteText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = action.detail,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SteelMuted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
     }

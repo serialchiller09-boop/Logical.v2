@@ -318,7 +318,8 @@ private fun LogicalNavHost(
                 onSelectOption = mainViewModel::selectMemoryOption,
                 onSubmitAnswer = mainViewModel::submitMemoryAnswer,
                 onNextQuestion = mainViewModel::nextMemoryQuestion,
-                onCloseSession = mainViewModel::closeMemorySession
+                onCloseSession = mainViewModel::closeMemorySession,
+                onOpenLesson = { nodeId -> navController.navigate(Routes.lesson(nodeId)) }
             )
         }
         composable(Routes.SANDBOX) {
@@ -339,13 +340,23 @@ private fun LogicalNavHost(
         composable(Routes.TROUBLESHOOTING) {
             TroubleshootingScreen(
                 viewModel = troubleshootingViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenLesson = { nodeId -> navController.navigate(Routes.lesson(nodeId)) },
+                onOpenMemory = onOpenMemoryTab
             )
         }
         composable(Routes.CERTIFICATION) {
             CertificationExamScreen(
                 viewModel = certificationViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenLesson = { nodeId ->
+                    navController.popBackStack()
+                    navController.navigate(Routes.lesson(nodeId))
+                },
+                onOpenMemory = {
+                    navController.popBackStack()
+                    onOpenMemoryTab()
+                }
             )
         }
         composable(

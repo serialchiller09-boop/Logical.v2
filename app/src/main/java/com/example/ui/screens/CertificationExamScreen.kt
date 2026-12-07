@@ -111,6 +111,8 @@ import com.example.ui.viewmodel.CertificationViewModel
 fun CertificationExamScreen(
     viewModel: CertificationViewModel,
     onBack: () -> Unit,
+    onOpenLesson: (String) -> Unit = {},
+    onOpenMemory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -146,7 +148,9 @@ fun CertificationExamScreen(
                 timedOut = state.timedOut,
                 gradedResults = state.gradedResults,
                 onRetry = { viewModel.startExam(activeExam.id) },
-                onBackToHub = viewModel::exitToHub
+                onBackToHub = viewModel::exitToHub,
+                onOpenLesson = onOpenLesson,
+                onOpenMemory = onOpenMemory
             )
         } else {
             ActiveCertificationExamContent(
@@ -883,7 +887,9 @@ private fun CertificationResultsContent(
     timedOut: Boolean,
     gradedResults: List<CertGradedQuestionResult>,
     onRetry: () -> Unit,
-    onBackToHub: () -> Unit
+    onBackToHub: () -> Unit,
+    onOpenLesson: (String) -> Unit = {},
+    onOpenMemory: () -> Unit = {}
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -966,7 +972,58 @@ private fun CertificationResultsContent(
                     Text(item.question.prompt, style = MaterialTheme.typography.bodySmall, color = SteelMuted)
                     Text("Your response: ${item.candidateSummary}", style = MaterialTheme.typography.labelSmall, color = if (item.passed) LogixGreen else PanelAmber)
                     Text(item.question.explanation, style = MaterialTheme.typography.bodySmall, color = OffWhiteText)
+                    if (!item.passed && item.reviewTargets.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Revisit",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PanelAmber
+                        )
+                        item.reviewTargets.forEach { target ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = target.mnemonic,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = IndustrialCyan,
+                                    modifier = Modifier.testTag("cert_review_concept_${target.conceptId}")
+                                )
+                                if (target.lessonId != null) {
+                                    Text(
+                                        text = "Lesson",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IndustrialCyan,
+                                        modifier = Modifier
+                                            .clickable {
+                                                onBackToHub()
+                                                onOpenLesson(target.lessonId)
+                                            }
+                                            .testTag("cert_open_lesson_${target.conceptId}")
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
+            }
+        }
+
+        val hasMissReviews = gradedResults.any { !it.passed && it.reviewTargets.isNotEmpty() }
+        if (hasMissReviews) {
+            OutlinedButton(
+                onClick = {
+                    onBackToHub()
+                    onOpenMemory()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("cert_open_memory_from_results")
+            ) {
+                Text("Practice Missed Concepts in Memory Shield")
             }
         }
 

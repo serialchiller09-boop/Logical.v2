@@ -194,7 +194,9 @@ class PlcScanEngineTest {
     fun `SM2 scheduler increases interval on correct recall and resets on miss`() {
         val now = 1_700_000_000_000L
         val initial = Sm2Scheduler.createInitial("xic", now)
-        val reinforced = Sm2Scheduler.recordReview(initial, "xic", wasCorrect = true, nowMillis = now)
+        val firstHit = Sm2Scheduler.recordReview(initial, "xic", wasCorrect = true, nowMillis = now)
+        assertEquals(1, firstHit.intervalDays)
+        val reinforced = Sm2Scheduler.recordReview(firstHit, "xic", wasCorrect = true, nowMillis = now)
         assertTrue(reinforced.intervalDays >= 3)
         assertTrue(reinforced.strengthPercent > initial.strengthPercent)
 

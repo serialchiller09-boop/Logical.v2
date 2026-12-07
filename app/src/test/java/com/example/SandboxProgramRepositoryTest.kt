@@ -192,6 +192,50 @@ class SandboxProgramRepositoryTest {
     }
 
     @Test
+    fun `corrupt draft and corrupt sibling leave a valid saved program readable`() = runTest {
+        val workspace = sampleWorkspace(title = "Still Here")
+        val id = repository.saveNewProgram(
+            name = "Still Here",
+            description = "good row",
+            workspace = workspace,
+            nowMillis = 60L
+        )
+        val dao = database.logicalDao()
+        dao.upsertSandboxDraft(
+            com.example.data.local.SandboxDraftEntity(
+                id = 1,
+                activeSavedProgramId = id,
+                hasUnsavedChanges = true,
+                payloadJson = "{truncated",
+                updatedAtMillis = 61L
+            )
+        )
+        val corruptId = dao.upsertSavedProgram(
+            com.example.data.local.SavedProgramEntity(
+                id = 0L,
+                name = "Broken sibling",
+                description = "bad json",
+                payloadJson = "{not-valid-json",
+                rungCount = 1,
+                tagCount = 1,
+                updatedAtMillis = 62L
+            )
+        )
+
+        assertNull(repository.loadDraft())
+        assertNull(repository.loadProgram(corruptId))
+        val loaded = repository.loadProgram(id)
+        assertNotNull(loaded)
+        assertEquals(workspace.rungs, loaded!!.workspace.rungs)
+        assertEquals(workspace.tags, loaded.workspace.tags)
+        assertEquals(2, repository.savedPrograms.first().size)
+
+        val reopened = RoomSandboxProgramRepository(database.logicalDao())
+        assertEquals(workspace.rungs, reopened.loadProgram(id)?.workspace?.rungs)
+        assertNull(reopened.loadDraft())
+    }
+
+    @Test
     fun `blank program name falls back to Saved Circuit`() = runTest {
         val id = repository.saveNewProgram(
             name = "   ",

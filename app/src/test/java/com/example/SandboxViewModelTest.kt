@@ -630,6 +630,161 @@ class SandboxViewModelTest {
     }
 
     @Test
+    fun `unsaved edit reopens from the draft and leaves the library copy unchanged`() = runTest {
+        val repo = FakeSandboxProgramRepository()
+        val first = SandboxViewModel(repo)
+        if (first.uiState.value.isScanning) first.toggleScanning()
+
+        first.addTag("Line_Select", SandboxTagKind.SELECTOR)
+        first.setAnalogValue("AO_Pot_1", 18)
+        first.saveProgram(name = "Line 2", description = "before edit", saveAsNew = true)
+        val savedId = first.uiState.value.activeSavedProgramId
+        assertNotNull(savedId)
+
+        first.updateRungComment(0, "Edited after save")
+        first.setAnalogValue("AO_Pot_1", 73)
+        first.addTag("Edited_Gate", SandboxTagKind.INPUT_NO)
+        testDispatcher.scheduler.advanceTimeBy(300L)
+
+        val library = repo.loadProgram(savedId!!)
+        assertEquals(18, library?.workspace?.analogValues?.get("AO_Pot_1"))
+        assertFalse(library?.workspace?.tags?.any { it.name == "Edited_Gate" } == true)
+        assertEquals("before edit", library?.summary?.description)
+
+        val reopened = SandboxViewModel(repo)
+        if (reopened.uiState.value.isScanning) reopened.toggleScanning()
+        assertEquals(savedId, reopened.uiState.value.activeSavedProgramId)
+        assertTrue(reopened.uiState.value.hasUnsavedChanges)
+        assertEquals(73, reopened.uiState.value.analogValues["AO_Pot_1"])
+        assertEquals("Edited after save", reopened.uiState.value.rungs[0].comment)
+        assertTrue(reopened.uiState.value.tags.any { it.name == "Edited_Gate" })
+
+        reopened.loadSavedProgram(savedId)
+        assertEquals(18, reopened.uiState.value.analogValues["AO_Pot_1"])
+        assertFalse(reopened.uiState.value.hasUnsavedChanges)
+        assertFalse(reopened.uiState.value.tags.any { it.name == "Edited_Gate" })
+        assertEquals("Line 2", reopened.uiState.value.programTitle)
+    }
+
+    @Test
+    fun `saving an edit then reopening restores the updated program`() = runTest {
+        val repo = FakeSandboxProgramRepository()
+        val first = SandboxViewModel(repo)
+        if (first.uiState.value.isScanning) first.toggleScanning()
+
+        first.setAnalogValue("AO_Pot_1", 18)
+        first.saveProgram(name = "Line 2", description = "before edit", saveAsNew = true)
+        val savedId = first.uiState.value.activeSavedProgramId
+        assertNotNull(savedId)
+
+        first.updateRungComment(0, "Edited after save")
+        first.setAnalogValue("AO_Pot_1", 73)
+        first.addTag("Edited_Gate", SandboxTagKind.INPUT_NO)
+        first.saveProgram(name = "Line 2 Rev B", description = "after edit", saveAsNew = false)
+        testDispatcher.scheduler.advanceTimeBy(300L)
+
+        val reopened = SandboxViewModel(repo)
+        if (reopened.uiState.value.isScanning) reopened.toggleScanning()
+        assertEquals(savedId, reopened.uiState.value.activeSavedProgramId)
+        assertEquals("Line 2 Rev B", reopened.uiState.value.programTitle)
+        assertEquals("after edit", reopened.uiState.value.activeSavedDescription)
+        assertFalse(reopened.uiState.value.hasUnsavedChanges)
+        assertEquals(73, reopened.uiState.value.analogValues["AO_Pot_1"])
+        assertEquals("Edited after save", reopened.uiState.value.rungs[0].comment)
+        assertTrue(reopened.uiState.value.tags.any { it.name == "Edited_Gate" })
+        assertEquals(1, reopened.uiState.value.savedPrograms.size)
+
+        val library = repo.loadProgram(savedId!!)
+        assertEquals("Line 2 Rev B", library?.summary?.name)
+        assertEquals(73, library?.workspace?.analogValues?.get("AO_Pot_1"))
+        assertEquals("Edited after save", library?.workspace?.rungs?.first()?.comment)
+        assertTrue(library?.workspace?.tags?.any { it.name == "Edited_Gate" } == true)
+    }
+
+    @Test
+    fun `truncated or partial import does not replace the workspace or library`() = runTest {
+        val repo = FakeSandboxProgramRepository()
+        val vm = SandboxViewModel(repo)
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+
+        vm.addTag("Keep_Me", SandboxTagKind.SELECTOR)
+        vm.setAnalogValue("AO_Pot_1", 44)
+        vm.saveProgram(name = "Keep", description = "safe", saveAsNew = true)
+        val savedId = vm.uiState.value.activeSavedProgramId
+        assertNotNull(savedId)
+        val title = vm.uiState.value.programTitle
+        val rungCount = vm.uiState.value.rungs.size
+
+        val rejected = listOf(
+            """{"programTitle":"Cut","tags":[""",
+            """{"programTitle":"Tags only","tags":[{"name":"Start_PB","kind":"INPUT_NO"}]}""",
+            """{"programTitle":"Unknown nodes","tags":[{"name":"Start_PB","kind":"INPUT_NO"}],"rungs":[{"index":0,"comment":"x","inputs":[{"type":"NOT_A_REAL_NODE","id":"z"}],"outputs":[]}],"analogValues":{},"inputStates":{}}"""
+        )
+        rejected.forEach { payload ->
+            assertFalse(vm.importProgramJson(payload, saveToLibrary = true))
+        }
+
+        assertEquals(title, vm.uiState.value.programTitle)
+        assertEquals(rungCount, vm.uiState.value.rungs.size)
+        assertEquals(44, vm.uiState.value.analogValues["AO_Pot_1"])
+        assertTrue(vm.uiState.value.tags.any { it.name == "Keep_Me" })
+        assertEquals(1, vm.uiState.value.savedPrograms.size)
+        assertEquals(savedId, repo.loadProgram(savedId!!)?.summary?.id)
+        assertTrue(vm.uiState.value.statusMessage.orEmpty().contains("Invalid", ignoreCase = true))
+
+        val partialButUsable = """
+            {
+              "version": 1,
+              "programTitle": "Partial Ok",
+              "tags": [
+                {"name": "Start_PB", "kind": "INPUT_NO"},
+                {"name": "LED_G1", "kind": "LED_GREEN"}
+              ],
+              "rungs": [{
+                "index": 0,
+                "comment": "kept",
+                "inputs": [{"type": "XIC", "id": "i1", "tag": "Start_PB"}],
+                "outputs": [{"type": "OTE", "id": "o1", "tag": "LED_G1"}]
+              }],
+              "analogValues": {"AO_Pot_1": 12},
+              "inputStates": {"Start_PB": true}
+            }
+        """.trimIndent()
+        assertTrue(vm.importProgramJson(partialButUsable, saveToLibrary = true))
+        assertEquals("Partial Ok", vm.uiState.value.programTitle)
+        assertEquals("kept", vm.uiState.value.rungs[0].comment)
+        assertTrue(vm.uiState.value.rungs[0].inputs.any { it is XicNode })
+        assertEquals(true, vm.uiState.value.inputStates["Start_PB"])
+        assertEquals(2, vm.uiState.value.savedPrograms.size)
+        assertEquals("Keep", repo.loadProgram(savedId)?.summary?.name)
+    }
+
+    @Test
+    fun `loading a corrupt library row does not replace the open workspace`() = runTest {
+        val repo = FakeSandboxProgramRepository()
+        val vm = SandboxViewModel(repo)
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+
+        vm.addTag("Keep_Me", SandboxTagKind.SELECTOR)
+        vm.setAnalogValue("AO_Pot_1", 44)
+        vm.saveProgram(name = "Keep", description = "safe", saveAsNew = true)
+        val goodId = vm.uiState.value.activeSavedProgramId
+        assertNotNull(goodId)
+        val corruptId = repo.insertUndecodable("Broken import")
+
+        vm.loadSavedProgram(corruptId)
+        assertEquals("Keep", vm.uiState.value.programTitle)
+        assertEquals(44, vm.uiState.value.analogValues["AO_Pot_1"])
+        assertTrue(vm.uiState.value.tags.any { it.name == "Keep_Me" })
+        assertTrue(vm.uiState.value.statusMessage.orEmpty().contains("Could not load"))
+        assertNotNull(repo.loadProgram(goodId!!))
+
+        vm.loadSavedProgram(goodId)
+        assertEquals("Keep", vm.uiState.value.programTitle)
+        assertTrue(vm.uiState.value.tags.any { it.name == "Keep_Me" })
+    }
+
+    @Test
     fun `moveRung, duplicateRung with fresh IDs, and updateRungComment maintain consistent state`() {
         val vm = SandboxViewModel()
         if (vm.uiState.value.isScanning) vm.toggleScanning()
@@ -725,6 +880,21 @@ private class FakeSandboxProgramRepository : SandboxProgramRepository {
         val entry = programs.value.firstOrNull { it.summary.id == id } ?: return null
         val workspace = SandboxSerializer.decode(entry.json) ?: return null
         return LoadedSavedProgram(entry.summary, workspace.copy(programTitle = entry.summary.name))
+    }
+
+    fun insertUndecodable(name: String): Long {
+        val id = nextId++
+        val summary = SavedProgramSummary(
+            id = id,
+            name = name,
+            description = "bad json",
+            rungCount = 0,
+            tagCount = 0,
+            updatedAtMillis = 1L
+        )
+        programs.value = programs.value + StoredEntry(summary, "{not-json")
+        publish()
+        return id
     }
 
     override suspend fun deleteProgram(id: Long) {

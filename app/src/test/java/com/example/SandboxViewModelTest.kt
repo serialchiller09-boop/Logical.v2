@@ -589,6 +589,47 @@ class SandboxViewModelTest {
     }
 
     @Test
+    fun `invalid or empty JSON import is rejected without wiping workspace`() = runTest {
+        val repo = FakeSandboxProgramRepository()
+        val vm = SandboxViewModel(repo)
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+
+        val beforeTitle = vm.uiState.value.programTitle
+        val beforeRungCount = vm.uiState.value.rungs.size
+
+        assertFalse(vm.importProgramJson("{not-json", saveToLibrary = true))
+        assertFalse(vm.importProgramJson("""{"version":3,"programTitle":"Empty","tags":[],"rungs":[],"analogValues":{},"inputStates":{}}""", saveToLibrary = true))
+
+        assertEquals(beforeTitle, vm.uiState.value.programTitle)
+        assertEquals(beforeRungCount, vm.uiState.value.rungs.size)
+        assertTrue(vm.uiState.value.savedPrograms.isEmpty())
+        assertTrue(vm.uiState.value.statusMessage.orEmpty().contains("Invalid", ignoreCase = true))
+    }
+
+    @Test
+    fun `exportSavedProgramJson returns library payload that re-imports cleanly`() = runTest {
+        val repo = FakeSandboxProgramRepository()
+        val vm = SandboxViewModel(repo)
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+
+        vm.addTag("Export_Sel", SandboxTagKind.SELECTOR)
+        vm.setAnalogValue("AO_Pot_1", 33)
+        vm.saveProgram(name = "Export Slot", description = "library export", saveAsNew = true)
+        val savedId = vm.uiState.value.activeSavedProgramId
+        assertNotNull(savedId)
+
+        val exported = vm.exportSavedProgramJson(savedId!!)
+        assertNotNull(exported)
+        assertEquals("Export Slot", exported!!.first)
+
+        vm.loadBlankStarter()
+        if (vm.uiState.value.isScanning) vm.toggleScanning()
+        assertTrue(vm.importProgramJson(exported.second, saveToLibrary = false))
+        assertTrue(vm.uiState.value.tags.any { it.name == "Export_Sel" })
+        assertEquals(33, vm.uiState.value.analogValues["AO_Pot_1"])
+    }
+
+    @Test
     fun `moveRung, duplicateRung with fresh IDs, and updateRungComment maintain consistent state`() {
         val vm = SandboxViewModel()
         if (vm.uiState.value.isScanning) vm.toggleScanning()

@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExamAttemptEntity::class
     ],
     version = 4,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class LogicalDatabase : RoomDatabase() {
     abstract fun logicalDao(): LogicalDao

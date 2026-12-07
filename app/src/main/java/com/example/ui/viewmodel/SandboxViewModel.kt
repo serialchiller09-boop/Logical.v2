@@ -1107,7 +1107,7 @@ class SandboxViewModel(
 
     fun importProgramJson(json: String, saveToLibrary: Boolean = true): Boolean {
         val decoded = SandboxSerializer.decode(json)
-        if (decoded == null || (decoded.rungs.isEmpty() && decoded.tags.isEmpty())) {
+        if (decoded == null || !isImportableWorkspace(decoded)) {
             _uiState.update { it.copy(statusMessage = "Invalid or empty PLC JSON file") }
             return false
         }
@@ -1139,6 +1139,15 @@ class SandboxViewModel(
             )
         }
         return true
+    }
+
+    /**
+     * Reject corrupt or partial payloads. An import with no tags, or with no parsed main-rung
+     * instruction, would otherwise replace the open circuit and synthesize a starter rung.
+     */
+    private fun isImportableWorkspace(decoded: SandboxWorkspaceSnapshot): Boolean {
+        if (decoded.tags.isEmpty()) return false
+        return decoded.rungs.any { it.inputs.isNotEmpty() || it.outputs.isNotEmpty() }
     }
 
     private fun applyWorkspaceSnapshot(

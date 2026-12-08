@@ -42,9 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.curriculum.CurriculumCatalog
 import com.example.ui.theme.BorderSlate
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.FaultRed
@@ -61,6 +65,7 @@ import com.example.ui.theme.PanelAmberDim
 import com.example.ui.theme.RecessedRail
 import com.example.ui.theme.SteelMuted
 import com.example.ui.viewmodel.MainUiState
+import com.example.ui.viewmodel.MemoryDrillCopy
 import com.example.ui.viewmodel.MemorySessionState
 
 @Composable
@@ -97,12 +102,12 @@ fun MemoryShieldScreen(
         item {
             Column(modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 Text(
-                    text = "Memory Shield",
+                    text = MemoryDrillCopy.SCREEN_TITLE,
                     style = MaterialTheme.typography.titleLarge,
                     color = OffWhiteText
                 )
                 Text(
-                    text = "60-second spaced recall drills",
+                    text = MemoryDrillCopy.introSubtitle(),
                     style = MaterialTheme.typography.labelSmall,
                     color = SteelMuted
                 )
@@ -113,7 +118,9 @@ fun MemoryShieldScreen(
                     shape = RoundedCornerShape(14.dp),
                     color = GunmetalSurface,
                     border = BorderStroke(1.dp, BorderSlate),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("memory_drill_intro_card")
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -137,27 +144,25 @@ fun MemoryShieldScreen(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = if (uiState.armedConcepts.isEmpty()) {
-                                "Ready for Quick Drill"
-                            } else {
-                                "${uiState.overallShieldPercent}% Shield Integrity"
-                            },
+                            text = MemoryDrillCopy.introStatusTitle(
+                                armedCount = uiState.armedConcepts.size,
+                                shieldPercent = uiState.overallShieldPercent
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = OffWhiteText,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("memory_drill_intro_title")
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = if (uiState.armedConcepts.isEmpty()) {
-                                "4 quick PLC questions • ~60 seconds"
-                            } else if (uiState.dueConceptsCount > 0) {
-                                "${uiState.dueConceptsCount} due • 60s recharge"
-                            } else {
-                                "All ${uiState.armedConcepts.size} skills strong • Boost for +XP"
-                            },
+                            text = MemoryDrillCopy.introBody(
+                                dueCount = uiState.dueConceptsCount,
+                                armedCount = uiState.armedConcepts.size
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = SteelMuted,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("memory_drill_intro_body")
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Button(
@@ -176,11 +181,7 @@ fun MemoryShieldScreen(
                             Icon(Icons.Filled.Bolt, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (uiState.armedConcepts.isEmpty()) {
-                                    "Start Quick PLC Drill"
-                                } else {
-                                    "Recharge Memory Shield"
-                                },
+                                text = MemoryDrillCopy.START_REVIEW_CTA,
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -347,6 +348,11 @@ private fun MemoryReviewSessionView(
     }
 
     val question = session.questions.getOrNull(session.currentIndex) ?: return
+    val concept = CurriculumCatalog.findConcept(question.conceptId)
+    val progressLabel = MemoryDrillCopy.questionProgressLabel(
+        currentIndex = session.currentIndex,
+        total = session.questions.size
+    )
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -365,9 +371,12 @@ private fun MemoryReviewSessionView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Recall ${session.currentIndex + 1} of ${session.questions.size}",
+                    text = progressLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = IndustrialCyan
+                    color = IndustrialCyan,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("memory_question_progress")
                 )
                 IconButton(
                     onClick = onCloseSession,
@@ -387,6 +396,25 @@ private fun MemoryReviewSessionView(
                     .fillMaxWidth()
                     .height(5.dp)
                     .clip(RoundedCornerShape(3.dp))
+                    .semantics {
+                        contentDescription = progressLabel
+                    }
+            )
+
+            if (concept != null) {
+                Text(
+                    text = MemoryDrillCopy.skillLabel(concept.mnemonic, concept.fullName),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = OffWhiteText,
+                    modifier = Modifier.testTag("memory_question_skill")
+                )
+            }
+
+            Text(
+                text = MemoryDrillCopy.PROMPT_HINT,
+                style = MaterialTheme.typography.labelMedium,
+                color = SteelMuted,
+                modifier = Modifier.testTag("memory_question_prompt")
             )
 
             Text(
@@ -450,19 +478,49 @@ private fun MemoryReviewSessionView(
             }
 
             AnimatedVisibility(visible = session.isSubmitted) {
-                val right = session.selectedOption == question.correctIndex
+                val wasCorrect = session.lastWasCorrect
+                    ?: (session.selectedOption == question.correctIndex)
+                val headingColor = if (wasCorrect) LogixGreen else FaultRed
+                val correctText = question.options.getOrNull(question.correctIndex).orEmpty()
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (right) LogixGreenDim else FaultRedDim,
-                    border = BorderStroke(1.dp, if (right) LogixGreen else FaultRed),
-                    modifier = Modifier.fillMaxWidth()
+                    color = if (wasCorrect) LogixGreenDim else FaultRedDim,
+                    border = BorderStroke(1.dp, headingColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("memory_answer_feedback")
                 ) {
-                    Text(
-                        text = question.explanation,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = OffWhiteText,
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(14.dp)
-                    )
+                    ) {
+                        Text(
+                            text = MemoryDrillCopy.feedbackHeading(wasCorrect),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = headingColor,
+                            modifier = Modifier.testTag("memory_feedback_heading")
+                        )
+                        Text(
+                            text = MemoryDrillCopy.correctAnswerLine(correctText),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = OffWhiteText,
+                            modifier = Modifier.testTag("memory_feedback_correct_answer")
+                        )
+                        Text(
+                            text = question.explanation,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = OffWhiteText,
+                            modifier = Modifier.testTag("memory_feedback_explanation")
+                        )
+                        session.lastSchedulingLine?.let { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SteelMuted,
+                                modifier = Modifier.testTag("memory_feedback_scheduling")
+                            )
+                        }
+                    }
                 }
             }
 
@@ -480,9 +538,10 @@ private fun MemoryReviewSessionView(
                         .minimumInteractiveComponentSize()
                         .testTag("memory_submit_button")
                 ) {
-                    Text("Check Recall", style = MaterialTheme.typography.titleMedium)
+                    Text(MemoryDrillCopy.CHECK_ANSWER_CTA, style = MaterialTheme.typography.titleMedium)
                 }
             } else {
+                val isLast = session.currentIndex + 1 >= session.questions.size
                 Button(
                     onClick = onNextQuestion,
                     colors = ButtonDefaults.buttonColors(
@@ -496,7 +555,7 @@ private fun MemoryReviewSessionView(
                         .testTag("memory_next_button")
                 ) {
                     Text(
-                        text = if (session.currentIndex + 1 >= session.questions.size) "Finish" else "Next Question",
+                        text = if (isLast) MemoryDrillCopy.FINISH_CTA else MemoryDrillCopy.NEXT_QUESTION_CTA,
                         style = MaterialTheme.typography.titleMedium
                     )
                 }

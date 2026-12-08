@@ -56,7 +56,10 @@ data class MemorySessionState(
     val selectedOption: Int? = null,
     val isSubmitted: Boolean = false,
     val correctCount: Int = 0,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    /** Set after Check answer; cleared when moving to the next question. */
+    val lastWasCorrect: Boolean? = null,
+    val lastSchedulingLine: String? = null
 )
 
 data class MainUiState(
@@ -167,12 +170,14 @@ class MainViewModel(
             .map { it.reference.id }
 
         val pool = if (prioritizedConceptIds.isEmpty()) {
-            CurriculumCatalog.allQuizzes.take(4)
+            CurriculumCatalog.allQuizzes.take(MemoryDrillCopy.SESSION_QUESTION_COUNT)
         } else {
             val matching = CurriculumCatalog.allQuizzes
                 .filter { it.conceptId in prioritizedConceptIds }
                 .sortedBy { quiz -> prioritizedConceptIds.indexOf(quiz.conceptId) }
-            (matching + CurriculumCatalog.allQuizzes).distinctBy { it.id }.take(4)
+            (matching + CurriculumCatalog.allQuizzes)
+                .distinctBy { it.id }
+                .take(MemoryDrillCopy.SESSION_QUESTION_COUNT)
         }
 
         memorySession.value = MemorySessionState(
@@ -267,10 +272,23 @@ class MainViewModel(
         if (state.isSubmitted) return
 
         val isCorrect = selected == question.correctIndex
+        val previousMastery = uiState.value.armedConcepts
+            .firstOrNull { it.reference.id == question.conceptId }
+            ?.mastery
+        val now = System.currentTimeMillis()
+        val schedulingLine = MemoryDrillCopy.schedulingLineAfterReview(
+            previous = previousMastery,
+            conceptId = question.conceptId,
+            wasCorrect = isCorrect,
+            nowMillis = now
+        )
+
         memorySession.update {
             it.copy(
                 isSubmitted = true,
-                correctCount = if (isCorrect) it.correctCount + 1 else it.correctCount
+                correctCount = if (isCorrect) it.correctCount + 1 else it.correctCount,
+                lastWasCorrect = isCorrect,
+                lastSchedulingLine = schedulingLine
             )
         }
 
@@ -290,7 +308,9 @@ class MainViewModel(
                 state.copy(
                     currentIndex = state.currentIndex + 1,
                     selectedOption = null,
-                    isSubmitted = false
+                    isSubmitted = false,
+                    lastWasCorrect = null,
+                    lastSchedulingLine = null
                 )
             }
         }

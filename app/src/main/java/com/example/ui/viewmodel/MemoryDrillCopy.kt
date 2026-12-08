@@ -38,12 +38,23 @@ object MemoryDrillCopy {
     fun introSubtitle(): String =
         "Spaced recall that prioritizes due skills"
 
+    /**
+     * Primary intro heading stays plain-language "Quick review".
+     * Overall strength belongs in [introStrengthLine], not the title.
+     */
     fun introStatusTitle(armedCount: Int, shieldPercent: Int): String {
-        return if (armedCount == 0) {
-            INTRO_TITLE
-        } else {
-            "$shieldPercent% Shield Integrity"
-        }
+        // Parameters kept for call-site stability; title no longer varies by strength.
+        return INTRO_TITLE
+    }
+
+    /**
+     * Secondary line under the intro title when skills are tracked.
+     * Explains the aggregate % the same way as per-skill strength.
+     */
+    fun introStrengthLine(armedCount: Int, shieldPercent: Int): String? {
+        if (armedCount == 0) return null
+        val clamped = shieldPercent.coerceIn(0, 100)
+        return "Average recall strength $clamped% · higher is better"
     }
 
     fun introBody(dueCount: Int, armedCount: Int): String {

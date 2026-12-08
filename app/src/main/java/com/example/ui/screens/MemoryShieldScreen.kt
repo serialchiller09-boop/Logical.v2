@@ -156,6 +156,19 @@ fun MemoryShieldScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("memory_drill_intro_title")
                         )
+                        MemoryDrillCopy.introStrengthLine(
+                            armedCount = uiState.armedConcepts.size,
+                            shieldPercent = uiState.overallShieldPercent
+                        )?.let { strengthLine ->
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = strengthLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (uiState.dueConceptsCount > 0) PanelAmber else LogixGreen,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("memory_drill_intro_strength")
+                            )
+                        }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = MemoryDrillCopy.introBody(
@@ -563,13 +576,14 @@ private fun MemoryReviewCompletionView(
     )
     val next = summary.recommendedNextStep
 
+    // Top-aligned + scroll so large text / short phones do not clip the score or CTAs.
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Top
     ) {
         Column(
             modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(),

@@ -204,4 +204,115 @@ class MemoryDrillCopyTest {
             MemoryDrillCopy.skillDescription("  Passes continuity when the tag is 1.  ")
         )
     }
+
+    @Test
+    fun `completion score line uses plain question count language`() {
+        assertEquals("3 of 4 questions correct", MemoryDrillCopy.scoreLine(3, 4))
+        assertEquals("1 of 1 question correct", MemoryDrillCopy.scoreLine(1, 1))
+        assertEquals("0 of 4 questions correct", MemoryDrillCopy.scoreLine(0, 4))
+        assertFalse(MemoryDrillCopy.scoreLine(4, 4).contains("Shield", ignoreCase = true))
+    }
+
+    @Test
+    fun `completion practiced and revisit lines name skills`() {
+        val xic = MemoryDrillCopy.CompletionSkill(
+            conceptId = "xic",
+            label = "XIC — Examine If Closed",
+            relatedLessonId = "lesson_xic"
+        )
+        val ton = MemoryDrillCopy.CompletionSkill(
+            conceptId = "ton",
+            label = "TON — Timer On Delay",
+            relatedLessonId = null
+        )
+        assertEquals("Skills practiced: XIC, TON", MemoryDrillCopy.practicedLine(listOf(xic, ton)))
+        assertEquals("Skill practiced: XIC", MemoryDrillCopy.practicedLine(listOf(xic)))
+        assertEquals("No skills practiced this round.", MemoryDrillCopy.practicedLine(emptyList()))
+        assertEquals("Revisit: XIC", MemoryDrillCopy.revisitLine(listOf(xic)))
+        assertEquals(
+            "Nothing to revisit — keep this streak going.",
+            MemoryDrillCopy.revisitLine(emptyList())
+        )
+        assertFalse(MemoryDrillCopy.revisitLine(emptyList()).contains("Shield", ignoreCase = true))
+    }
+
+    @Test
+    fun `completion next step prefers related lesson for missed skills`() {
+        val missedWithLesson = MemoryDrillCopy.CompletionSkill(
+            conceptId = "xic",
+            label = "XIC — Examine If Closed",
+            relatedLessonId = "node_bit_basics"
+        )
+        val step = MemoryDrillCopy.recommendedNextStep(listOf(missedWithLesson))
+        assertEquals(MemoryDrillCopy.CompletionNextStepKind.OPEN_LESSON, step.kind)
+        assertEquals("Open related lesson", step.label)
+        assertEquals("node_bit_basics", step.lessonId)
+        assertTrue(step.detail.contains("XIC"))
+    }
+
+    @Test
+    fun `completion next step returns to pathway when all answers correct`() {
+        val step = MemoryDrillCopy.recommendedNextStep(emptyList())
+        assertEquals(MemoryDrillCopy.CompletionNextStepKind.RETURN_TO_PATHWAY, step.kind)
+        assertEquals("Return to pathway", step.label)
+        assertFalse(step.label.contains("Shield", ignoreCase = true))
+    }
+
+    @Test
+    fun `completion next step falls back to drills when miss has no lesson`() {
+        val missed = MemoryDrillCopy.CompletionSkill(
+            conceptId = "custom",
+            label = "CUSTOM — Unknown",
+            relatedLessonId = null
+        )
+        val step = MemoryDrillCopy.recommendedNextStep(listOf(missed))
+        assertEquals(MemoryDrillCopy.CompletionNextStepKind.BACK_TO_DRILLS, step.kind)
+        assertEquals("Back to drills", step.label)
+    }
+
+    @Test
+    fun `buildCompletionSummary aggregates score practiced revisit and next step`() {
+        val skills = mapOf(
+            "xic" to MemoryDrillCopy.CompletionSkill(
+                conceptId = "xic",
+                label = "XIC — Examine If Closed",
+                relatedLessonId = "lesson_xic"
+            ),
+            "ton" to MemoryDrillCopy.CompletionSkill(
+                conceptId = "ton",
+                label = "TON — Timer On Delay",
+                relatedLessonId = "lesson_ton"
+            )
+        )
+        val summary = MemoryDrillCopy.buildCompletionSummary(
+            answers = listOf(
+                MemoryDrillCopy.CompletionAnswer("xic", wasCorrect = true),
+                MemoryDrillCopy.CompletionAnswer("ton", wasCorrect = false),
+                MemoryDrillCopy.CompletionAnswer("xic", wasCorrect = true)
+            ),
+            resolveSkill = { skills[it] }
+        )
+        assertEquals("Review complete", summary.title)
+        assertFalse(summary.title.contains("Shield", ignoreCase = true))
+        assertEquals("2 of 3 questions correct", summary.scoreLine)
+        assertEquals(listOf("xic", "ton"), summary.practicedSkills.map { it.conceptId })
+        assertEquals(listOf("ton"), summary.revisitSkills.map { it.conceptId })
+        assertEquals("Skills practiced: XIC, TON", summary.practicedLine)
+        assertEquals("Revisit: TON", summary.revisitLine)
+        assertEquals(
+            MemoryDrillCopy.CompletionNextStepKind.OPEN_LESSON,
+            summary.recommendedNextStep.kind
+        )
+        assertEquals("lesson_ton", summary.recommendedNextStep.lessonId)
+    }
+
+    @Test
+    fun `completionSkillFromCatalog resolves known concept with lesson when available`() {
+        val skill = MemoryDrillCopy.completionSkillFromCatalog("xic")
+        assertTrue(skill != null)
+        assertEquals("xic", skill!!.conceptId)
+        assertTrue(skill.label.startsWith("XIC"))
+        // Lesson link is optional in catalog; when present it must be non-blank.
+        skill.relatedLessonId?.let { assertTrue(it.isNotBlank()) }
+    }
 }

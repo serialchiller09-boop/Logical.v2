@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.local.ConceptMasteryEntity
 import com.example.data.repository.ConceptDueReason
 import com.example.data.repository.Sm2Scheduler
@@ -162,5 +163,145 @@ object MemoryDrillCopy {
             updated.intervalDays <= 1 -> "Next review in about 1 day."
             else -> "Next review in about ${updated.intervalDays} days."
         }
+    }
+
+    // --- Completion summary (session end) ---
+
+    const val COMPLETION_TITLE = "Review complete"
+    const val BACK_TO_DRILLS_CTA = "Back to drills"
+    const val RETURN_TO_PATHWAY_CTA = "Return to pathway"
+    const val OPEN_RELATED_LESSON_CTA = "Open related lesson"
+
+    enum class CompletionNextStepKind {
+        OPEN_LESSON,
+        RETURN_TO_PATHWAY,
+        BACK_TO_DRILLS
+    }
+
+    data class CompletionSkill(
+        val conceptId: String,
+        val label: String,
+        val relatedLessonId: String?
+    )
+
+    data class CompletionNextStep(
+        val kind: CompletionNextStepKind,
+        val label: String,
+        val detail: String,
+        val lessonId: String? = null
+    )
+
+    data class CompletionSummary(
+        val title: String,
+        val scoreLine: String,
+        val practicedSkills: List<CompletionSkill>,
+        val practicedLine: String,
+        val revisitSkills: List<CompletionSkill>,
+        val revisitLine: String,
+        val recommendedNextStep: CompletionNextStep
+    )
+
+    data class CompletionAnswer(
+        val conceptId: String,
+        val wasCorrect: Boolean
+    )
+
+    fun scoreLine(correctCount: Int, totalCount: Int): String {
+        val safeTotal = totalCount.coerceAtLeast(0)
+        val safeCorrect = correctCount.coerceIn(0, safeTotal)
+        return if (safeTotal == 1) {
+            "$safeCorrect of 1 question correct"
+        } else {
+            "$safeCorrect of $safeTotal questions correct"
+        }
+    }
+
+    fun practicedLine(skills: List<CompletionSkill>): String {
+        if (skills.isEmpty()) return "No skills practiced this round."
+        val names = skills.joinToString(", ") { it.label.substringBefore(" —").ifBlank { it.label } }
+        return if (skills.size == 1) {
+            "Skill practiced: $names"
+        } else {
+            "Skills practiced: $names"
+        }
+    }
+
+    fun revisitLine(skills: List<CompletionSkill>): String {
+        if (skills.isEmpty()) return "Nothing to revisit — keep this streak going."
+        val names = skills.joinToString(", ") { it.label.substringBefore(" —").ifBlank { it.label } }
+        return if (skills.size == 1) {
+            "Revisit: $names"
+        } else {
+            "Revisit: $names"
+        }
+    }
+
+    /**
+     * Builds end-of-session summary from answered questions.
+     * Does not change SM-2 scheduling — presentation only.
+     * Next-step kinds are limited to actions the Memory Shield screen can navigate:
+     * open a related lesson, return to pathway, or close back to drills.
+     */
+    fun buildCompletionSummary(
+        answers: List<CompletionAnswer>,
+        resolveSkill: (conceptId: String) -> CompletionSkill?
+    ): CompletionSummary {
+        val correctCount = answers.count { it.wasCorrect }
+        val totalCount = answers.size
+
+        val practicedIds = answers.map { it.conceptId }.distinct()
+        val practicedSkills = practicedIds.mapNotNull(resolveSkill)
+
+        val missedIds = answers
+            .filter { !it.wasCorrect }
+            .map { it.conceptId }
+            .distinct()
+        val revisitSkills = missedIds.mapNotNull(resolveSkill)
+
+        val recommended = recommendedNextStep(revisitSkills)
+
+        return CompletionSummary(
+            title = COMPLETION_TITLE,
+            scoreLine = scoreLine(correctCount, totalCount),
+            practicedSkills = practicedSkills,
+            practicedLine = practicedLine(practicedSkills),
+            revisitSkills = revisitSkills,
+            revisitLine = revisitLine(revisitSkills),
+            recommendedNextStep = recommended
+        )
+    }
+
+    fun recommendedNextStep(revisitSkills: List<CompletionSkill>): CompletionNextStep {
+        val lessonTarget = revisitSkills.firstOrNull { !it.relatedLessonId.isNullOrBlank() }
+        if (lessonTarget != null) {
+            val lessonId = lessonTarget.relatedLessonId!!
+            return CompletionNextStep(
+                kind = CompletionNextStepKind.OPEN_LESSON,
+                label = OPEN_RELATED_LESSON_CTA,
+                detail = "Review ${lessonTarget.label.substringBefore(" —").ifBlank { lessonTarget.label }} in its lesson",
+                lessonId = lessonId
+            )
+        }
+        if (revisitSkills.isNotEmpty()) {
+            return CompletionNextStep(
+                kind = CompletionNextStepKind.BACK_TO_DRILLS,
+                label = BACK_TO_DRILLS_CTA,
+                detail = "Practice the missed skills again when you're ready"
+            )
+        }
+        return CompletionNextStep(
+            kind = CompletionNextStepKind.RETURN_TO_PATHWAY,
+            label = RETURN_TO_PATHWAY_CTA,
+            detail = "Continue your learning pathway"
+        )
+    }
+
+    fun completionSkillFromCatalog(conceptId: String): CompletionSkill? {
+        val concept = CurriculumCatalog.findConcept(conceptId) ?: return null
+        return CompletionSkill(
+            conceptId = concept.id,
+            label = skillLabel(concept.mnemonic, concept.fullName),
+            relatedLessonId = CurriculumCatalog.findLessonForConcept(concept.id)?.id
+        )
     }
 }

@@ -321,7 +321,16 @@ private fun LogicalNavHost(
                 onSubmitAnswer = mainViewModel::submitMemoryAnswer,
                 onNextQuestion = mainViewModel::nextMemoryQuestion,
                 onCloseSession = mainViewModel::closeMemorySession,
-                onOpenLesson = { nodeId -> navController.navigate(Routes.lesson(nodeId)) }
+                onOpenLesson = { nodeId -> navController.navigate(Routes.lesson(nodeId)) },
+                onOpenPathway = {
+                    navController.navigate(Routes.PATHWAY) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
             )
         }
         composable(Routes.SANDBOX) {

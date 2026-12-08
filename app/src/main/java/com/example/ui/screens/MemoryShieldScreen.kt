@@ -193,19 +193,34 @@ fun MemoryShieldScreen(
         if (uiState.armedConcepts.isNotEmpty()) {
             item {
                 Text(
-                    text = "ARMED CONCEPTS (${uiState.armedConcepts.size})",
+                    text = MemoryDrillCopy.skillsSectionHeading(uiState.armedConcepts.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = IndustrialCyan,
-                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth()
+                        .testTag("memory_skills_section_heading")
                 )
             }
 
             items(uiState.armedConcepts, key = { it.reference.id }) { item ->
-                val color = when {
-                    item.effectiveStrength >= 80 -> LogixGreen
-                    item.effectiveStrength >= 55 -> PanelAmber
-                    else -> FaultRed
+                val reviewStatus = MemoryDrillCopy.skillReviewStatus(item.dueReason)
+                val statusLabel = MemoryDrillCopy.skillStatusLabel(reviewStatus)
+                val statusColor = when (reviewStatus) {
+                    MemoryDrillCopy.SkillReviewStatus.STRONG -> LogixGreen
+                    MemoryDrillCopy.SkillReviewStatus.DUE -> PanelAmber
+                    MemoryDrillCopy.SkillReviewStatus.NEEDS_PRACTICE -> FaultRed
                 }
+                val statusChipBg = when (reviewStatus) {
+                    MemoryDrillCopy.SkillReviewStatus.STRONG -> LogixGreenDim
+                    MemoryDrillCopy.SkillReviewStatus.DUE -> PanelAmberDim
+                    MemoryDrillCopy.SkillReviewStatus.NEEDS_PRACTICE -> FaultRedDim
+                }
+                val statusDetail = MemoryDrillCopy.skillStatusDetail(
+                    reason = item.dueReason,
+                    mastery = item.mastery,
+                    nowMillis = System.currentTimeMillis()
+                )
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = GunmetalSurface,
@@ -224,53 +239,54 @@ fun MemoryShieldScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                            Text(
+                                text = MemoryDrillCopy.skillLabel(
+                                    item.reference.mnemonic,
+                                    item.reference.fullName
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = OffWhiteText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("memory_skill_name_${item.reference.id}")
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = statusChipBg
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = IndustrialCyanDim
-                                ) {
-                                    Text(
-                                        text = item.reference.mnemonic,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = IndustrialCyan,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = item.reference.fullName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = OffWhiteText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = statusColor,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        .testTag("memory_skill_status_${item.reference.id}")
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "${item.effectiveStrength}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = color
-                            )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = item.dueSummary,
+                            text = MemoryDrillCopy.skillDescription(item.reference.summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteelMuted,
+                            modifier = Modifier.testTag("memory_skill_description_${item.reference.id}")
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = statusDetail,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (item.isDue) PanelAmber else SteelMuted,
                             modifier = Modifier.testTag("memory_due_reason_${item.reference.id}")
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = { (item.effectiveStrength / 100f).coerceIn(0f, 1f) },
-                            color = color,
-                            trackColor = RecessedRail,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = MemoryDrillCopy.skillStrengthLine(item.effectiveStrength),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColor,
+                            modifier = Modifier.testTag("memory_skill_strength_${item.reference.id}")
                         )
                         if (item.isDue && item.relatedLessonId != null) {
                             Spacer(modifier = Modifier.height(8.dp))

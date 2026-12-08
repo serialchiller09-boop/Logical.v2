@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.repository.ConceptDueReason
 import com.example.data.repository.Sm2Scheduler
 import com.example.ui.viewmodel.MemoryDrillCopy
 import org.junit.Assert.assertEquals
@@ -99,5 +100,108 @@ class MemoryDrillCopyTest {
             nowMillis = now
         )
         assertEquals("Next review in about 3 days.", line)
+    }
+
+    @Test
+    fun `skill list section uses plain reviewing language`() {
+        assertEquals("Skills you're reviewing", MemoryDrillCopy.SKILLS_SECTION_TITLE)
+        assertEquals(
+            "Skills you're reviewing (3)",
+            MemoryDrillCopy.skillsSectionHeading(3)
+        )
+        assertFalse(MemoryDrillCopy.skillsSectionHeading(2).contains("Armed", ignoreCase = true))
+    }
+
+    @Test
+    fun `skill review status maps due reasons to Due Needs practice Strong`() {
+        assertEquals(
+            MemoryDrillCopy.SkillReviewStatus.DUE,
+            MemoryDrillCopy.skillReviewStatus(ConceptDueReason.SCHEDULED)
+        )
+        assertEquals(
+            MemoryDrillCopy.SkillReviewStatus.DUE,
+            MemoryDrillCopy.skillReviewStatus(ConceptDueReason.OVERDUE)
+        )
+        assertEquals(
+            MemoryDrillCopy.SkillReviewStatus.NEEDS_PRACTICE,
+            MemoryDrillCopy.skillReviewStatus(ConceptDueReason.WEAK_STRENGTH)
+        )
+        assertEquals(
+            MemoryDrillCopy.SkillReviewStatus.STRONG,
+            MemoryDrillCopy.skillReviewStatus(ConceptDueReason.NOT_DUE)
+        )
+        assertEquals("Due", MemoryDrillCopy.skillStatusLabel(ConceptDueReason.OVERDUE))
+        assertEquals(
+            "Needs practice",
+            MemoryDrillCopy.skillStatusLabel(ConceptDueReason.WEAK_STRENGTH)
+        )
+        assertEquals("Strong", MemoryDrillCopy.skillStatusLabel(ConceptDueReason.NOT_DUE))
+    }
+
+    @Test
+    fun `skill strength line explains higher is better`() {
+        val line = MemoryDrillCopy.skillStrengthLine(72)
+        assertEquals("Recall strength 72% · higher is better", line)
+        assertTrue(line.contains("higher is better"))
+        assertEquals(
+            "Recall strength 0% · higher is better",
+            MemoryDrillCopy.skillStrengthLine(-5)
+        )
+        assertEquals(
+            "Recall strength 100% · higher is better",
+            MemoryDrillCopy.skillStrengthLine(140)
+        )
+    }
+
+    @Test
+    fun `skill status detail stays plain language for each reason`() {
+        val initial = Sm2Scheduler.createInitial("xic", now)
+        assertEquals(
+            "Ready for review now",
+            MemoryDrillCopy.skillStatusDetail(
+                reason = ConceptDueReason.SCHEDULED,
+                mastery = initial.copy(nextReviewMillis = now),
+                nowMillis = now
+            )
+        )
+        assertEquals(
+            "Overdue by 2 days — review soon",
+            MemoryDrillCopy.skillStatusDetail(
+                reason = ConceptDueReason.OVERDUE,
+                mastery = initial.copy(nextReviewMillis = now - 2 * Sm2Scheduler.MILLIS_PER_DAY),
+                nowMillis = now
+            )
+        )
+        assertEquals(
+            "Recall is slipping — practice helps",
+            MemoryDrillCopy.skillStatusDetail(
+                reason = ConceptDueReason.WEAK_STRENGTH,
+                mastery = initial.copy(strengthPercent = 50),
+                nowMillis = now
+            )
+        )
+        assertEquals(
+            "Next review in about 3 days",
+            MemoryDrillCopy.skillStatusDetail(
+                reason = ConceptDueReason.NOT_DUE,
+                mastery = initial.copy(nextReviewMillis = now + 3 * Sm2Scheduler.MILLIS_PER_DAY),
+                nowMillis = now
+            )
+        )
+        assertFalse(
+            MemoryDrillCopy.skillStatusDetail(
+                reason = ConceptDueReason.WEAK_STRENGTH,
+                mastery = initial,
+                nowMillis = now
+            ).contains("shield", ignoreCase = true)
+        )
+    }
+
+    @Test
+    fun `skill description keeps concept summary`() {
+        assertEquals(
+            "Passes continuity when the tag is 1.",
+            MemoryDrillCopy.skillDescription("  Passes continuity when the tag is 1.  ")
+        )
     }
 }

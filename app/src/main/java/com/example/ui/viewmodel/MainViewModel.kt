@@ -59,7 +59,9 @@ data class MemorySessionState(
     val isCompleted: Boolean = false,
     /** Set after Check answer; cleared when moving to the next question. */
     val lastWasCorrect: Boolean? = null,
-    val lastSchedulingLine: String? = null
+    val lastSchedulingLine: String? = null,
+    /** One entry per answered question, in session order. Used for completion summary. */
+    val answerResults: List<MemoryDrillCopy.CompletionAnswer> = emptyList()
 )
 
 data class MainUiState(
@@ -288,7 +290,11 @@ class MainViewModel(
                 isSubmitted = true,
                 correctCount = if (isCorrect) it.correctCount + 1 else it.correctCount,
                 lastWasCorrect = isCorrect,
-                lastSchedulingLine = schedulingLine
+                lastSchedulingLine = schedulingLine,
+                answerResults = it.answerResults + MemoryDrillCopy.CompletionAnswer(
+                    conceptId = question.conceptId,
+                    wasCorrect = isCorrect
+                )
             )
         }
 

@@ -77,6 +77,7 @@ fun MemoryShieldScreen(
     onNextQuestion: () -> Unit,
     onCloseSession: () -> Unit,
     onOpenLesson: (String) -> Unit = {},
+    onOpenPathway: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val session = uiState.memorySession
@@ -88,6 +89,8 @@ fun MemoryShieldScreen(
             onSubmitAnswer = onSubmitAnswer,
             onNextQuestion = onNextQuestion,
             onCloseSession = onCloseSession,
+            onOpenLesson = onOpenLesson,
+            onOpenPathway = onOpenPathway,
             modifier = modifier
         )
         return
@@ -314,52 +317,18 @@ private fun MemoryReviewSessionView(
     onSubmitAnswer: () -> Unit,
     onNextQuestion: () -> Unit,
     onCloseSession: () -> Unit,
+    onOpenLesson: (String) -> Unit = {},
+    onOpenPathway: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (session.isCompleted) {
-        Column(
+        MemoryReviewCompletionView(
+            session = session,
+            onCloseSession = onCloseSession,
+            onOpenLesson = onOpenLesson,
+            onOpenPathway = onOpenPathway,
             modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = "Session Complete",
-                tint = LogixGreen,
-                modifier = Modifier.size(64.dp)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Shield Recharged!",
-                style = MaterialTheme.typography.headlineMedium,
-                color = OffWhiteText
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "${session.correctCount} / ${session.questions.size} recalled accurately",
-                style = MaterialTheme.typography.titleMedium,
-                color = IndustrialCyan
-            )
-            Spacer(modifier = Modifier.height(22.dp))
-            Button(
-                onClick = onCloseSession,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LogixGreen,
-                    contentColor = ObsidianBg
-                ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .widthIn(max = 400.dp)
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .testTag("memory_finish_button")
-            ) {
-                Text("Back to Memory Shield", style = MaterialTheme.typography.titleMedium)
-            }
-        }
+        )
         return
     }
 
@@ -572,6 +541,136 @@ private fun MemoryReviewSessionView(
                 ) {
                     Text(
                         text = if (isLast) MemoryDrillCopy.FINISH_CTA else MemoryDrillCopy.NEXT_QUESTION_CTA,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryReviewCompletionView(
+    session: MemorySessionState,
+    onCloseSession: () -> Unit,
+    onOpenLesson: (String) -> Unit,
+    onOpenPathway: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val summary = MemoryDrillCopy.buildCompletionSummary(
+        answers = session.answerResults,
+        resolveSkill = MemoryDrillCopy::completionSkillFromCatalog
+    )
+    val next = summary.recommendedNextStep
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = "Session Complete",
+                tint = LogixGreen,
+                modifier = Modifier.size(56.dp)
+            )
+            Text(
+                text = summary.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = OffWhiteText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("memory_completion_title")
+            )
+            Text(
+                text = summary.scoreLine,
+                style = MaterialTheme.typography.titleMedium,
+                color = IndustrialCyan,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("memory_completion_score")
+            )
+            Text(
+                text = summary.practicedLine,
+                style = MaterialTheme.typography.bodyMedium,
+                color = OffWhiteText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("memory_completion_practiced")
+            )
+            Text(
+                text = summary.revisitLine,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (summary.revisitSkills.isEmpty()) LogixGreen else PanelAmber,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("memory_completion_revisit")
+            )
+            Text(
+                text = next.detail,
+                style = MaterialTheme.typography.labelMedium,
+                color = SteelMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("memory_completion_next_detail")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val primaryClosesToDrills =
+                next.kind == MemoryDrillCopy.CompletionNextStepKind.BACK_TO_DRILLS
+            Button(
+                onClick = {
+                    when (next.kind) {
+                        MemoryDrillCopy.CompletionNextStepKind.OPEN_LESSON -> {
+                            val lessonId = next.lessonId
+                            onCloseSession()
+                            if (lessonId != null) onOpenLesson(lessonId)
+                        }
+                        MemoryDrillCopy.CompletionNextStepKind.RETURN_TO_PATHWAY -> {
+                            onCloseSession()
+                            onOpenPathway()
+                        }
+                        MemoryDrillCopy.CompletionNextStepKind.BACK_TO_DRILLS -> onCloseSession()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LogixGreen,
+                    contentColor = ObsidianBg
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .then(
+                        if (primaryClosesToDrills) {
+                            Modifier.testTag("memory_finish_button")
+                        } else {
+                            Modifier.testTag("memory_completion_primary")
+                        }
+                    )
+            ) {
+                Text(next.label, style = MaterialTheme.typography.titleMedium)
+            }
+
+            if (!primaryClosesToDrills) {
+                Button(
+                    onClick = onCloseSession,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ElevatedCard,
+                        contentColor = OffWhiteText
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("memory_finish_button")
+                ) {
+                    Text(
+                        MemoryDrillCopy.BACK_TO_DRILLS_CTA,
                         style = MaterialTheme.typography.titleMedium
                     )
                 }

@@ -36,6 +36,35 @@ class MemoryDrillCopyTest {
     }
 
     @Test
+    fun `intro title stays Quick review and strength line explains percent`() {
+        assertEquals(
+            "Quick review",
+            MemoryDrillCopy.introStatusTitle(armedCount = 0, shieldPercent = 100)
+        )
+        assertEquals(
+            "Quick review",
+            MemoryDrillCopy.introStatusTitle(armedCount = 4, shieldPercent = 72)
+        )
+        assertFalse(
+            MemoryDrillCopy.introStatusTitle(armedCount = 4, shieldPercent = 72)
+                .contains("Shield", ignoreCase = true)
+        )
+        assertEquals(null, MemoryDrillCopy.introStrengthLine(armedCount = 0, shieldPercent = 100))
+        assertEquals(
+            "Average recall strength 72% · higher is better",
+            MemoryDrillCopy.introStrengthLine(armedCount = 4, shieldPercent = 72)
+        )
+        assertEquals(
+            "Average recall strength 0% · higher is better",
+            MemoryDrillCopy.introStrengthLine(armedCount = 1, shieldPercent = -3)
+        )
+        assertEquals(
+            "Average recall strength 100% · higher is better",
+            MemoryDrillCopy.introStrengthLine(armedCount = 2, shieldPercent = 140)
+        )
+    }
+
+    @Test
     fun `primary CTA and feedback labels stay plain language`() {
         assertEquals("Start review", MemoryDrillCopy.START_REVIEW_CTA)
         assertEquals("Check answer", MemoryDrillCopy.CHECK_ANSWER_CTA)

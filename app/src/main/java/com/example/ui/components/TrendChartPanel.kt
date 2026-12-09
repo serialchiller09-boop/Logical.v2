@@ -70,7 +70,6 @@ import com.example.plc.PidData
 import com.example.plc.PlcSnapshot
 import com.example.ui.theme.BorderSlate
 import com.example.ui.theme.ElevatedCard
-import com.example.ui.theme.FaultRed
 import com.example.ui.theme.GunmetalSurface
 import com.example.ui.theme.IndustrialCyan
 import com.example.ui.theme.IndustrialCyanDim

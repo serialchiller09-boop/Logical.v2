@@ -112,6 +112,6 @@ class Sm2SchedulerTest {
         val due = Sm2Scheduler.evaluateDue(entity, now)
         assertTrue(due.isDue)
         assertEquals(ConceptDueReason.WEAK_STRENGTH, due.reason)
-        assertTrue(due.summary.contains("Below shield threshold"))
+        assertTrue(due.summary.contains("Weak recall"))
     }
 }

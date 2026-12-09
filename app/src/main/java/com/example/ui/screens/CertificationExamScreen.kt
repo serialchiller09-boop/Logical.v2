@@ -1023,7 +1023,7 @@ private fun CertificationResultsContent(
                     .minimumInteractiveComponentSize()
                     .testTag("cert_open_memory_from_results")
             ) {
-                Text("Practice Missed Concepts in Memory Shield")
+                Text("Practice missed concepts")
             }
         }
 

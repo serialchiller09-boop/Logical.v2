@@ -170,7 +170,7 @@ fun KnowledgeBankScreen(
                             color = OffWhiteText
                         )
                         Text(
-                            text = "Allen-Bradley templates & instruction reference",
+                            text = "Templates & instruction reference",
                             style = MaterialTheme.typography.labelSmall,
                             color = SteelMuted,
                             maxLines = 1,

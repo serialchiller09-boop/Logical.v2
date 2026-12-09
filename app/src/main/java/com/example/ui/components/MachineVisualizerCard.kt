@@ -61,6 +61,8 @@ import com.example.ui.theme.BorderSlate
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.FaultRed
 import com.example.ui.theme.FaultRedDim
+import com.example.ui.theme.SignalRed
+import com.example.ui.theme.SignalRedDim
 import com.example.ui.theme.GunmetalSurface
 import com.example.ui.theme.InactiveWire
 import com.example.ui.theme.IndustrialCyan
@@ -679,7 +681,7 @@ private fun DrawScope.drawTrafficScene(
     val cx = mastLeft + mastWidth / 2f
     val lensRadius = 7.5.dp.toPx()
     drawCircle(
-        color = if (state.trafficRed) FaultRed else FaultRedDim.copy(alpha = 0.45f),
+        color = if (state.trafficRed) SignalRed else SignalRedDim.copy(alpha = 0.45f),
         radius = lensRadius,
         center = Offset(cx, 18.dp.toPx())
     )

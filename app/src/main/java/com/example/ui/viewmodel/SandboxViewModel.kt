@@ -49,6 +49,7 @@ import com.example.plc.ProcessPlantModel
 import com.example.plc.ResNode
 import com.example.plc.RoutineKind
 import com.example.plc.RtoNode
+import com.example.plc.SandboxDecodeResult
 import com.example.plc.SandboxSerializer
 import com.example.plc.SandboxWorkspaceSnapshot
 import com.example.plc.SbrNode
@@ -1106,48 +1107,43 @@ class SandboxViewModel(
     }
 
     fun importProgramJson(json: String, saveToLibrary: Boolean = true): Boolean {
-        val decoded = SandboxSerializer.decode(json)
-        if (decoded == null || !isImportableWorkspace(decoded)) {
-            _uiState.update { it.copy(statusMessage = "Invalid or empty PLC JSON file") }
-            return false
-        }
-        hasUserEditedSinceInit = true
-        if (saveToLibrary && sandboxRepository != null) {
-            viewModelScope.launch {
-                val savedId = sandboxRepository.saveNewProgram(
-                    name = decoded.programTitle,
-                    description = "Imported JSON circuit",
-                    workspace = decoded
-                )
-                applyWorkspaceSnapshot(
-                    workspace = decoded,
-                    activeSavedProgramId = savedId,
-                    description = "Imported JSON circuit",
-                    hasUnsavedChanges = false,
-                    statusMessage = "Imported '${decoded.programTitle}'",
-                    saveDraft = true
-                )
+        return when (val parsed = SandboxSerializer.evaluateImport(json)) {
+            is SandboxDecodeResult.Failure -> {
+                _uiState.update { it.copy(statusMessage = parsed.reason.userMessage) }
+                false
             }
-        } else {
-            applyWorkspaceSnapshot(
-                workspace = decoded,
-                activeSavedProgramId = null,
-                description = "",
-                hasUnsavedChanges = true,
-                statusMessage = "Imported '${decoded.programTitle}'",
-                saveDraft = true
-            )
+            is SandboxDecodeResult.Success -> {
+                val decoded = parsed.snapshot
+                hasUserEditedSinceInit = true
+                if (saveToLibrary && sandboxRepository != null) {
+                    viewModelScope.launch {
+                        val savedId = sandboxRepository.saveNewProgram(
+                            name = decoded.programTitle,
+                            description = "Imported JSON circuit",
+                            workspace = decoded
+                        )
+                        applyWorkspaceSnapshot(
+                            workspace = decoded,
+                            activeSavedProgramId = savedId,
+                            description = "Imported JSON circuit",
+                            hasUnsavedChanges = false,
+                            statusMessage = "Imported '${decoded.programTitle}'",
+                            saveDraft = true
+                        )
+                    }
+                } else {
+                    applyWorkspaceSnapshot(
+                        workspace = decoded,
+                        activeSavedProgramId = null,
+                        description = "",
+                        hasUnsavedChanges = true,
+                        statusMessage = "Imported '${decoded.programTitle}'",
+                        saveDraft = true
+                    )
+                }
+                true
+            }
         }
-        return true
-    }
-
-    /**
-     * Reject corrupt or partial payloads. An import with no tags, or with no parsed main-rung
-     * instruction, would otherwise replace the open circuit and synthesize a starter rung.
-     */
-    private fun isImportableWorkspace(decoded: SandboxWorkspaceSnapshot): Boolean {
-        if (decoded.tags.isEmpty()) return false
-        return decoded.rungs.any { it.inputs.isNotEmpty() || it.outputs.isNotEmpty() }
     }
 
     private fun applyWorkspaceSnapshot(

@@ -17,6 +17,22 @@ data class SandboxWorkspaceSnapshot(
 )
 
 /**
+ * Controlled parser outcome so bad/damaged program data never surfaces as an uncaught crash.
+ */
+sealed class SandboxDecodeResult {
+    data class Success(val snapshot: SandboxWorkspaceSnapshot) : SandboxDecodeResult()
+    data class Failure(val reason: SandboxDecodeFailure) : SandboxDecodeResult()
+}
+
+enum class SandboxDecodeFailure(val userMessage: String) {
+    EMPTY("Import failed: empty file"),
+    TRUNCATED("Import failed: truncated JSON"),
+    DAMAGED("Import failed: damaged JSON"),
+    INVALID_STRUCTURE("Import failed: not a PLC circuit"),
+    NO_CIRCUIT("Import failed: no usable tags or rungs")
+}
+
+/**
  * Pure-Kotlin JSON serializer/deserializer (v3) for Sandbox workspaces.
  * Backward compatible with v1/v2 flat `rungs` snapshots while adding multi-routine
  * subroutines, process plant model, and all advanced instruction nodes.
@@ -102,9 +118,24 @@ object SandboxSerializer {
         append('}')
     }
 
-    fun decode(json: String): SandboxWorkspaceSnapshot? {
-        return runCatching {
-            val root = JsonReader(json).parseObject()
+    fun decode(json: String): SandboxWorkspaceSnapshot? =
+        (tryDecode(json) as? SandboxDecodeResult.Success)?.snapshot
+
+    /**
+     * Parse sandbox JSON into a controlled success/failure result.
+     * Never throws for malformed caller input.
+     */
+    fun tryDecode(json: String): SandboxDecodeResult {
+        if (json.isBlank()) {
+            return SandboxDecodeResult.Failure(SandboxDecodeFailure.EMPTY)
+        }
+        val root = try {
+            JsonReader(json).parseObject()
+        } catch (t: Throwable) {
+            return SandboxDecodeResult.Failure(classifyParseFailure(t))
+        }
+
+        return try {
             val title = root["programTitle"] as? String ?: "Custom I/O Sandbox"
             val activeRoutineId = root["activeRoutineId"] as? String ?: LadderProgram.MAIN_ROUTINE_ID
             val processModelName = root["processModel"] as? String ?: ProcessPlantModel.NONE.name
@@ -177,19 +208,71 @@ object SandboxSerializer {
                 }
             }
 
-            SandboxWorkspaceSnapshot(
-                programTitle = title,
-                tags = tags,
-                rungs = rungs,
-                analogValues = analogValues,
-                inputStates = inputStates,
-                forcedTags = forcedTags,
-                intValues = intValues,
-                subroutines = subroutines,
-                activeRoutineId = activeRoutineId,
-                processModel = processModel
+            // JSON parsed, but nothing here looks like a sandbox circuit payload.
+            val looksLikeCircuit =
+                root.containsKey("tags") ||
+                    root.containsKey("rungs") ||
+                    root.containsKey("programTitle") ||
+                    root.containsKey("version")
+            if (!looksLikeCircuit) {
+                return SandboxDecodeResult.Failure(SandboxDecodeFailure.INVALID_STRUCTURE)
+            }
+
+            SandboxDecodeResult.Success(
+                SandboxWorkspaceSnapshot(
+                    programTitle = title,
+                    tags = tags,
+                    rungs = rungs,
+                    analogValues = analogValues,
+                    inputStates = inputStates,
+                    forcedTags = forcedTags,
+                    intValues = intValues,
+                    subroutines = subroutines,
+                    activeRoutineId = activeRoutineId,
+                    processModel = processModel
+                )
             )
-        }.getOrNull()
+        } catch (t: Throwable) {
+            SandboxDecodeResult.Failure(classifyParseFailure(t))
+        }
+    }
+
+    /**
+     * Import gate used by the sandbox UI: reject empty / instruction-less payloads that would
+     * otherwise synthesize a starter rung and overwrite the open workspace.
+     */
+    fun evaluateImport(json: String): SandboxDecodeResult {
+        return when (val decoded = tryDecode(json)) {
+            is SandboxDecodeResult.Failure -> decoded
+            is SandboxDecodeResult.Success -> {
+                val snapshot = decoded.snapshot
+                val hasCircuit =
+                    snapshot.tags.isNotEmpty() &&
+                        snapshot.rungs.any { it.inputs.isNotEmpty() || it.outputs.isNotEmpty() }
+                if (hasCircuit) {
+                    decoded
+                } else {
+                    SandboxDecodeResult.Failure(SandboxDecodeFailure.NO_CIRCUIT)
+                }
+            }
+        }
+    }
+
+    private fun classifyParseFailure(error: Throwable): SandboxDecodeFailure {
+        val message = error.message.orEmpty()
+        val truncatedMarkers = listOf(
+            "Unexpected end of JSON",
+            "Unterminated string",
+            "Unterminated escape",
+            "Invalid unicode escape"
+        )
+        if (truncatedMarkers.any { message.contains(it, ignoreCase = true) }) {
+            return SandboxDecodeFailure.TRUNCATED
+        }
+        if (message.contains("Expected '{'", ignoreCase = true)) {
+            return SandboxDecodeFailure.INVALID_STRUCTURE
+        }
+        return SandboxDecodeFailure.DAMAGED
     }
 
     private fun StringBuilder.appendRung(rung: LadderRung) {

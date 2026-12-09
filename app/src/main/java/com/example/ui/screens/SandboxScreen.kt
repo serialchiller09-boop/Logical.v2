@@ -257,11 +257,9 @@ fun SandboxScreen(
                 }
                 if (jsonText != null) {
                     val imported = viewModel.importProgramJson(jsonText, saveToLibrary = true)
-                    Toast.makeText(
-                        context,
-                        if (imported) "Imported PLC circuit" else "Unsupported JSON format",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val feedback = viewModel.uiState.value.statusMessage
+                        ?: if (imported) "Imported PLC circuit" else "Import failed"
+                    Toast.makeText(context, feedback, Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "Could not read selected file", Toast.LENGTH_SHORT).show()
                 }

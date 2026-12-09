@@ -603,7 +603,7 @@ class SandboxViewModelTest {
         assertEquals(beforeTitle, vm.uiState.value.programTitle)
         assertEquals(beforeRungCount, vm.uiState.value.rungs.size)
         assertTrue(vm.uiState.value.savedPrograms.isEmpty())
-        assertTrue(vm.uiState.value.statusMessage.orEmpty().contains("Invalid", ignoreCase = true))
+        assertTrue(vm.uiState.value.statusMessage.orEmpty().contains("Import failed", ignoreCase = true))
     }
 
     @Test
@@ -730,7 +730,7 @@ class SandboxViewModelTest {
         assertTrue(vm.uiState.value.tags.any { it.name == "Keep_Me" })
         assertEquals(1, vm.uiState.value.savedPrograms.size)
         assertEquals(savedId, repo.loadProgram(savedId!!)?.summary?.id)
-        assertTrue(vm.uiState.value.statusMessage.orEmpty().contains("Invalid", ignoreCase = true))
+        assertTrue(vm.uiState.value.statusMessage.orEmpty().contains("Import failed", ignoreCase = true))
 
         val partialButUsable = """
             {
@@ -816,7 +816,7 @@ class SandboxViewModelTest {
     }
 }
 
-private class FakeSandboxProgramRepository : SandboxProgramRepository {
+internal class FakeSandboxProgramRepository : SandboxProgramRepository {
     private val programs = MutableStateFlow<List<StoredEntry>>(emptyList())
     private val _savedPrograms = MutableStateFlow<List<SavedProgramSummary>>(emptyList())
     private var nextId = 1L

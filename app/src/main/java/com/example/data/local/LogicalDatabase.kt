@@ -17,13 +17,19 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChallengeProgressEntity::class,
         ExamAttemptEntity::class
     ],
-    version = 4,
+    version = LogicalDatabase.VERSION,
     exportSchema = true
 )
 abstract class LogicalDatabase : RoomDatabase() {
     abstract fun logicalDao(): LogicalDao
 
     companion object {
+        /** Current Room schema version; keep exported JSON under app/schemas in lockstep. */
+        const val VERSION = 4
+
+        /** On-disk name under the app databases directory; keep backup XML in sync. */
+        const val DATABASE_NAME = "logical_plc.db"
+
         @Volatile
         private var INSTANCE: LogicalDatabase? = null
 
@@ -94,14 +100,17 @@ abstract class LogicalDatabase : RoomDatabase() {
             }
         }
 
+        /** Ordered upgrade path from the oldest shipped schema to [Database.version]. */
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
         fun getInstance(context: Context): LogicalDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     LogicalDatabase::class.java,
-                    "logical_plc.db"
+                    DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
                     .also { INSTANCE = it }
             }

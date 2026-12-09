@@ -54,6 +54,9 @@ class LogicalDatabaseMigrationTest {
             assertEquals(1, queryCount(db, "SELECT COUNT(*) FROM node_progress"))
             assertEquals(1, queryCount(db, "SELECT COUNT(*) FROM concept_mastery"))
             assertEquals(1, queryCount(db, "SELECT COUNT(*) FROM user_stats"))
+            assertEquals(100, queryInt(db, "SELECT bestScorePercent FROM node_progress WHERE nodeId = 'p1_n1'"))
+            assertEquals(120, queryInt(db, "SELECT totalXp FROM user_stats WHERE id = 1"))
+            assertEquals(2.5, queryDouble(db, "SELECT easeFactor FROM concept_mastery WHERE conceptId = 'xic_basics'"), 0.0001)
 
             // Saved-program round-trip after 1→2 migration
             db.execSQL(
@@ -68,11 +71,18 @@ class LogicalDatabaseMigrationTest {
             LogicalDatabase.MIGRATION_2_3.migrate(db)
             assertTrue(tableExists(db, "challenge_progress"))
             assertEquals(1, queryCount(db, "SELECT COUNT(*) FROM saved_programs"))
+            assertEquals(120, queryInt(db, "SELECT totalXp FROM user_stats WHERE id = 1"))
 
             LogicalDatabase.MIGRATION_3_4.migrate(db)
             assertTrue(tableExists(db, "exam_attempts"))
             assertEquals(1, queryCount(db, "SELECT COUNT(*) FROM saved_programs"))
             assertEquals(1, queryCount(db, "SELECT COUNT(*) FROM node_progress"))
+            assertEquals(100, queryInt(db, "SELECT bestScorePercent FROM node_progress WHERE nodeId = 'p1_n1'"))
+            assertEquals(120, queryInt(db, "SELECT totalXp FROM user_stats WHERE id = 1"))
+            assertEquals(
+                "Migrated Circuit",
+                queryString(db, "SELECT name FROM saved_programs WHERE id = 1")
+            )
 
             db.execSQL(
                 """
@@ -82,6 +92,7 @@ class LogicalDatabaseMigrationTest {
                 """.trimIndent()
             )
             assertEquals(1, queryCount(db, "SELECT COUNT(*) FROM exam_attempts"))
+            assertEquals(80, queryInt(db, "SELECT scorePercent FROM exam_attempts WHERE examId = 'exam_core'"))
         }
     }
 
@@ -164,6 +175,27 @@ class LogicalDatabaseMigrationTest {
         db.query(sql).use { cursor ->
             assertTrue(cursor.moveToFirst())
             return cursor.getInt(0)
+        }
+    }
+
+    private fun queryInt(db: SupportSQLiteDatabase, sql: String): Int {
+        db.query(sql).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getInt(0)
+        }
+    }
+
+    private fun queryDouble(db: SupportSQLiteDatabase, sql: String): Double {
+        db.query(sql).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getDouble(0)
+        }
+    }
+
+    private fun queryString(db: SupportSQLiteDatabase, sql: String): String {
+        db.query(sql).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getString(0)
         }
     }
 }

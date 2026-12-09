@@ -10,10 +10,10 @@ object CurriculumCatalog {
     val allNodes: List<LessonNode> = pathways.flatMap { it.nodes }
 
     val conceptReferences: List<ConceptReference> =
-        CurriculumPathwaysPart2.conceptReferences + CurriculumPathwaysPart3.conceptReferences
+        CurriculumConceptReferencesPart2.conceptReferences + CurriculumConceptReferencesPart3.conceptReferences
 
     val benchTemplates: List<BenchTemplate> =
-        CurriculumPathwaysPart2.benchTemplates + CurriculumPathwaysPart3.benchTemplates
+        CurriculumBenchTemplatesPart2.benchTemplates + CurriculumBenchTemplatesPart3.benchTemplates
 
     val allQuizzes: List<RecallQuizStep> =
         allNodes.flatMap { it.steps }.filterIsInstance<RecallQuizStep>()

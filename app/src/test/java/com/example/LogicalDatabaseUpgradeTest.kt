@@ -103,9 +103,7 @@ class LogicalDatabaseUpgradeTest {
             name,
             4,
             true,
-            LogicalDatabase.MIGRATION_1_2,
-            LogicalDatabase.MIGRATION_2_3,
-            LogicalDatabase.MIGRATION_3_4
+            *LogicalDatabase.ALL_MIGRATIONS
         ).close()
 
         withUpgradedDatabase(name) { database ->
@@ -122,6 +120,18 @@ class LogicalDatabaseUpgradeTest {
                 database.logicalDao().getConceptMastery(CONCEPT_ID)?.easeFactor ?: 0.0,
                 0.0001
             )
+        }
+    }
+
+    @Test
+    fun `production migration list covers every step from version 1 to current`() {
+        val current = LogicalDatabase.VERSION
+        val migrations = LogicalDatabase.ALL_MIGRATIONS
+        assertEquals(current - 1, migrations.size)
+        assertEquals(1, migrations.first().startVersion)
+        assertEquals(current, migrations.last().endVersion)
+        for (i in 0 until migrations.lastIndex) {
+            assertEquals(migrations[i].endVersion, migrations[i + 1].startVersion)
         }
     }
 
@@ -182,11 +192,7 @@ class LogicalDatabaseUpgradeTest {
 
     private fun openUpgradedDatabase(name: String): LogicalDatabase {
         return Room.databaseBuilder(targetContext(), LogicalDatabase::class.java, name)
-            .addMigrations(
-                LogicalDatabase.MIGRATION_1_2,
-                LogicalDatabase.MIGRATION_2_3,
-                LogicalDatabase.MIGRATION_3_4
-            )
+            .addMigrations(*LogicalDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
     }

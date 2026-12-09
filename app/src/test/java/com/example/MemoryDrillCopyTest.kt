@@ -300,6 +300,28 @@ class MemoryDrillCopyTest {
     }
 
     @Test
+    fun `completion next step skips blank lesson ids without crashing`() {
+        val blankLesson = MemoryDrillCopy.CompletionSkill(
+            conceptId = "blank",
+            label = "BLANK — Missing Link",
+            relatedLessonId = "   "
+        )
+        val withLesson = MemoryDrillCopy.CompletionSkill(
+            conceptId = "xic",
+            label = "XIC — Examine If Closed",
+            relatedLessonId = "node_bit_basics"
+        )
+
+        val blankOnly = MemoryDrillCopy.recommendedNextStep(listOf(blankLesson))
+        assertEquals(MemoryDrillCopy.CompletionNextStepKind.BACK_TO_DRILLS, blankOnly.kind)
+        assertEquals(null, blankOnly.lessonId)
+
+        val prefersRealLesson = MemoryDrillCopy.recommendedNextStep(listOf(blankLesson, withLesson))
+        assertEquals(MemoryDrillCopy.CompletionNextStepKind.OPEN_LESSON, prefersRealLesson.kind)
+        assertEquals("node_bit_basics", prefersRealLesson.lessonId)
+    }
+
+    @Test
     fun `buildCompletionSummary aggregates score practiced revisit and next step`() {
         val skills = mapOf(
             "xic" to MemoryDrillCopy.CompletionSkill(

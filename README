@@ -1,0 +1,28 @@
+# Logical
+
+Logical is an Android app for learning and practicing PLC programming and industrial automation.
+
+## Features
+
+- PLC logic simulation
+- Interactive learning pathways
+- Troubleshooting exercises
+- Knowledge review
+- Certification practice
+- Progress tracking
+
+## Tech
+
+Kotlin • Jetpack Compose • Room
+
+## Development
+
+Open the project in Android Studio, sync Gradle, and run the `app` configuration.
+
+Run unit tests:
+
+./gradlew test
+
+## Status
+
+Logical is under active development.

@@ -111,18 +111,18 @@ object Sm2Scheduler {
         val summary = when (reason) {
             ConceptDueReason.OVERDUE -> {
                 val dayLabel = if (overdueDays == 1) "1 day" else "$overdueDays days"
-                "Overdue by $dayLabel • strength $strength%"
+                "Overdue by $dayLabel • $strength%"
             }
-            ConceptDueReason.SCHEDULED -> "Review window open • strength $strength%"
-            ConceptDueReason.WEAK_STRENGTH -> "Below shield threshold ($strength% < $WEAK_STRENGTH_THRESHOLD%)"
+            ConceptDueReason.SCHEDULED -> "Ready for review • $strength%"
+            ConceptDueReason.WEAK_STRENGTH -> "Weak recall • $strength%"
             ConceptDueReason.NOT_DUE -> {
                 val hoursLeft = ((entity.nextReviewMillis - nowMillis) / 3_600_000L)
                     .coerceAtLeast(0)
                 if (hoursLeft < 24) {
-                    "Next review in ${hoursLeft}h • strength $strength%"
+                    "Next review in ${hoursLeft}h • $strength%"
                 } else {
                     val daysLeft = (hoursLeft / 24).coerceAtLeast(1)
-                    "Next review in ${daysLeft}d • strength $strength%"
+                    "Next review in ${daysLeft}d • $strength%"
                 }
             }
         }

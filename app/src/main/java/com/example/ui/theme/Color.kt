@@ -14,8 +14,14 @@ val IndustrialCyan = Color(0xFF38BDF8)
 val IndustrialCyanDim = Color(0xFF0F2D3E)
 val PanelAmber = Color(0xFFF59E0B)
 val PanelAmberDim = Color(0xFF3A270B)
-val FaultRed = Color(0xFFEF4444)
-val FaultRedDim = Color(0xFF3B1518)
+
+/** Error / danger / miss feedback — orange (not brand green). */
+val FaultRed = Color(0xFFF97316)
+val FaultRedDim = Color(0xFF3D1F0A)
+
+/** Traffic-signal red only (intersection visualizer). */
+val SignalRed = Color(0xFFEF4444)
+val SignalRedDim = Color(0xFF3B1518)
 
 val OffWhiteText = Color(0xFFF1F5F9)
 val SteelMuted = Color(0xFF94A3B8)

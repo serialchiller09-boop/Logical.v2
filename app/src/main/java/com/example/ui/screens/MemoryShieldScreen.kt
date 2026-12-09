@@ -169,17 +169,19 @@ fun MemoryShieldScreen(
                                 modifier = Modifier.testTag("memory_drill_intro_strength")
                             )
                         }
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = MemoryDrillCopy.introBody(
-                                dueCount = uiState.dueConceptsCount,
-                                armedCount = uiState.armedConcepts.size
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelMuted,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("memory_drill_intro_body")
-                        )
+                        MemoryDrillCopy.introBody(
+                            dueCount = uiState.dueConceptsCount,
+                            armedCount = uiState.armedConcepts.size
+                        )?.takeIf { it.isNotBlank() }?.let { body ->
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SteelMuted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("memory_drill_intro_body")
+                            )
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         Button(
                             onClick = onStartSession,

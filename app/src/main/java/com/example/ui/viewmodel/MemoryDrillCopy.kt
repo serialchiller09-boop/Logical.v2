@@ -7,7 +7,7 @@ import com.example.data.repository.Sm2Scheduler
 
 /**
  * Plain-language copy for Memory Shield / Drills intro, skill list, and answer feedback.
- * Duration wording is an estimate only — sessions are question-count based, not timed.
+ * Question-count based — no duration fluff.
  */
 object MemoryDrillCopy {
 
@@ -31,12 +31,10 @@ object MemoryDrillCopy {
     }
 
     fun durationEstimate(questionCount: Int = SESSION_QUESTION_COUNT): String {
-        val countLabel = if (questionCount == 1) "1 question" else "$questionCount questions"
-        return "$countLabel · about 1 minute"
+        return if (questionCount == 1) "1 question" else "$questionCount questions"
     }
 
-    fun introSubtitle(): String =
-        "Spaced recall that prioritizes due skills"
+    fun introSubtitle(): String = "Spaced recall for due skills"
 
     /**
      * Primary intro heading stays plain-language "Quick review".
@@ -49,25 +47,19 @@ object MemoryDrillCopy {
 
     /**
      * Secondary line under the intro title when skills are tracked.
-     * Explains the aggregate % the same way as per-skill strength.
+     * Percent only — no "higher is better" filler.
      */
     fun introStrengthLine(armedCount: Int, shieldPercent: Int): String? {
         if (armedCount == 0) return null
         val clamped = shieldPercent.coerceIn(0, 100)
-        return "Average recall strength $clamped% · higher is better"
+        return "Average recall strength $clamped%"
     }
 
-    fun introBody(dueCount: Int, armedCount: Int): String {
-        val duration = durationEstimate()
-        return when {
-            armedCount == 0 ->
-                "A short spaced-recall set covering core PLC skills. Due skills come first when you have them. $duration."
-            dueCount > 0 ->
-                "Practice the skills that need attention first. $dueCount due · $duration."
-            else ->
-                "All tracked skills look strong — a quick boost keeps them sharp. $duration."
-        }
-    }
+    /**
+     * Intro card body is omitted — strength line + CTA carry the meaning.
+     * Kept as a nullable API so call sites can skip empty fluff.
+     */
+    fun introBody(dueCount: Int, armedCount: Int): String? = null
 
     fun questionProgressLabel(currentIndex: Int, total: Int): String {
         val safeTotal = total.coerceAtLeast(1)
@@ -103,12 +95,12 @@ object MemoryDrillCopy {
     fun skillDescription(summary: String): String = summary.trim()
 
     /**
-     * Strength percent as recall confidence. Higher is better.
+     * Strength percent as recall confidence.
      * Progress bars are omitted in the list — status + this line carry the decision.
      */
     fun skillStrengthLine(percent: Int): String {
         val clamped = percent.coerceIn(0, 100)
-        return "Recall strength $clamped% · higher is better"
+        return "Recall strength $clamped%"
     }
 
     /**
@@ -129,19 +121,19 @@ object MemoryDrillCopy {
         return when (reason) {
             ConceptDueReason.OVERDUE -> {
                 val dayLabel = if (overdueDays == 1) "1 day" else "$overdueDays days"
-                "Overdue by $dayLabel — review soon"
+                "Overdue by $dayLabel"
             }
-            ConceptDueReason.SCHEDULED -> "Ready for review now"
-            ConceptDueReason.WEAK_STRENGTH -> "Recall is slipping — practice helps"
+            ConceptDueReason.SCHEDULED -> "Ready for review"
+            ConceptDueReason.WEAK_STRENGTH -> "Recall is slipping"
             ConceptDueReason.NOT_DUE -> {
                 val hoursLeft = ((mastery.nextReviewMillis - nowMillis) / 3_600_000L)
                     .coerceAtLeast(0)
                 if (hoursLeft < 24) {
-                    "Next review in about ${hoursLeft}h"
+                    "Next review in ${hoursLeft}h"
                 } else {
                     val daysLeft = (hoursLeft / 24).coerceAtLeast(1L)
                     val dayLabel = if (daysLeft == 1L) "1 day" else "$daysLeft days"
-                    "Next review in about $dayLabel"
+                    "Next review in $dayLabel"
                 }
             }
         }
@@ -170,9 +162,9 @@ object MemoryDrillCopy {
         )
         val due = Sm2Scheduler.evaluateDue(updated, nowMillis)
         return when {
-            due.isDue -> "We'll prioritize this skill again soon."
-            updated.intervalDays <= 1 -> "Next review in about 1 day."
-            else -> "Next review in about ${updated.intervalDays} days."
+            due.isDue -> "We'll prioritize this skill soon."
+            updated.intervalDays <= 1 -> "Next review in 1 day."
+            else -> "Next review in ${updated.intervalDays} days."
         }
     }
 
@@ -238,7 +230,7 @@ object MemoryDrillCopy {
     }
 
     fun revisitLine(skills: List<CompletionSkill>): String {
-        if (skills.isEmpty()) return "Nothing to revisit — keep this streak going."
+        if (skills.isEmpty()) return "Nothing to revisit."
         val names = skills.joinToString(", ") { it.label.substringBefore(" —").ifBlank { it.label } }
         return if (skills.size == 1) {
             "Revisit: $names"
@@ -297,13 +289,13 @@ object MemoryDrillCopy {
             return CompletionNextStep(
                 kind = CompletionNextStepKind.BACK_TO_DRILLS,
                 label = BACK_TO_DRILLS_CTA,
-                detail = "Practice the missed skills again when you're ready"
+                detail = "Practice missed skills again"
             )
         }
         return CompletionNextStep(
             kind = CompletionNextStepKind.RETURN_TO_PATHWAY,
             label = RETURN_TO_PATHWAY_CTA,
-            detail = "Continue your learning pathway"
+            detail = "Continue pathway"
         )
     }
 

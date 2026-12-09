@@ -13,30 +13,23 @@ class MemoryDrillCopyTest {
     private val now = 1_700_000_000_000L
 
     @Test
-    fun `duration estimate is question count based not a timer`() {
-        assertEquals("4 questions · about 1 minute", MemoryDrillCopy.durationEstimate())
-        assertEquals("1 question · about 1 minute", MemoryDrillCopy.durationEstimate(1))
-        assertFalse(MemoryDrillCopy.durationEstimate().contains("60-second"))
+    fun `duration estimate is question count only`() {
+        assertEquals("4 questions", MemoryDrillCopy.durationEstimate())
+        assertEquals("1 question", MemoryDrillCopy.durationEstimate(1))
+        assertFalse(MemoryDrillCopy.durationEstimate().contains("minute"))
+        assertFalse(MemoryDrillCopy.durationEstimate().contains("about"))
         assertFalse(MemoryDrillCopy.durationEstimate().contains("60s"))
     }
 
     @Test
-    fun `intro body covers empty due and strong states`() {
-        val empty = MemoryDrillCopy.introBody(dueCount = 0, armedCount = 0)
-        assertTrue(empty.contains("core PLC"))
-        assertTrue(empty.contains("about 1 minute"))
-
-        val due = MemoryDrillCopy.introBody(dueCount = 3, armedCount = 5)
-        assertTrue(due.contains("3 due"))
-        assertTrue(due.contains("about 1 minute"))
-
-        val strong = MemoryDrillCopy.introBody(dueCount = 0, armedCount = 5)
-        assertTrue(strong.contains("strong"))
-        assertTrue(strong.contains("about 1 minute"))
+    fun `intro body is omitted as filler`() {
+        assertEquals(null, MemoryDrillCopy.introBody(dueCount = 0, armedCount = 0))
+        assertEquals(null, MemoryDrillCopy.introBody(dueCount = 3, armedCount = 5))
+        assertEquals(null, MemoryDrillCopy.introBody(dueCount = 0, armedCount = 5))
     }
 
     @Test
-    fun `intro title stays Quick review and strength line explains percent`() {
+    fun `intro title stays Quick review and strength line is percent only`() {
         assertEquals(
             "Quick review",
             MemoryDrillCopy.introStatusTitle(armedCount = 0, shieldPercent = 100)
@@ -51,16 +44,20 @@ class MemoryDrillCopyTest {
         )
         assertEquals(null, MemoryDrillCopy.introStrengthLine(armedCount = 0, shieldPercent = 100))
         assertEquals(
-            "Average recall strength 72% · higher is better",
+            "Average recall strength 72%",
             MemoryDrillCopy.introStrengthLine(armedCount = 4, shieldPercent = 72)
         )
         assertEquals(
-            "Average recall strength 0% · higher is better",
+            "Average recall strength 0%",
             MemoryDrillCopy.introStrengthLine(armedCount = 1, shieldPercent = -3)
         )
         assertEquals(
-            "Average recall strength 100% · higher is better",
+            "Average recall strength 100%",
             MemoryDrillCopy.introStrengthLine(armedCount = 2, shieldPercent = 140)
+        )
+        assertFalse(
+            MemoryDrillCopy.introStrengthLine(armedCount = 4, shieldPercent = 72)!!
+                .contains("higher is better")
         )
     }
 
@@ -99,7 +96,7 @@ class MemoryDrillCopyTest {
             wasCorrect = false,
             nowMillis = now
         )
-        assertEquals("We'll prioritize this skill again soon.", line)
+        assertEquals("We'll prioritize this skill soon.", line)
     }
 
     @Test
@@ -111,7 +108,8 @@ class MemoryDrillCopyTest {
             wasCorrect = true,
             nowMillis = now
         )
-        assertEquals("Next review in about 1 day.", line)
+        assertEquals("Next review in 1 day.", line)
+        assertFalse(line.contains("about"))
     }
 
     @Test
@@ -128,7 +126,8 @@ class MemoryDrillCopyTest {
             wasCorrect = true,
             nowMillis = now
         )
-        assertEquals("Next review in about 3 days.", line)
+        assertEquals("Next review in 3 days.", line)
+        assertFalse(line.contains("about"))
     }
 
     @Test
@@ -168,25 +167,19 @@ class MemoryDrillCopyTest {
     }
 
     @Test
-    fun `skill strength line explains higher is better`() {
+    fun `skill strength line is percent only`() {
         val line = MemoryDrillCopy.skillStrengthLine(72)
-        assertEquals("Recall strength 72% · higher is better", line)
-        assertTrue(line.contains("higher is better"))
-        assertEquals(
-            "Recall strength 0% · higher is better",
-            MemoryDrillCopy.skillStrengthLine(-5)
-        )
-        assertEquals(
-            "Recall strength 100% · higher is better",
-            MemoryDrillCopy.skillStrengthLine(140)
-        )
+        assertEquals("Recall strength 72%", line)
+        assertFalse(line.contains("higher is better"))
+        assertEquals("Recall strength 0%", MemoryDrillCopy.skillStrengthLine(-5))
+        assertEquals("Recall strength 100%", MemoryDrillCopy.skillStrengthLine(140))
     }
 
     @Test
     fun `skill status detail stays plain language for each reason`() {
         val initial = Sm2Scheduler.createInitial("xic", now)
         assertEquals(
-            "Ready for review now",
+            "Ready for review",
             MemoryDrillCopy.skillStatusDetail(
                 reason = ConceptDueReason.SCHEDULED,
                 mastery = initial.copy(nextReviewMillis = now),
@@ -194,7 +187,7 @@ class MemoryDrillCopyTest {
             )
         )
         assertEquals(
-            "Overdue by 2 days — review soon",
+            "Overdue by 2 days",
             MemoryDrillCopy.skillStatusDetail(
                 reason = ConceptDueReason.OVERDUE,
                 mastery = initial.copy(nextReviewMillis = now - 2 * Sm2Scheduler.MILLIS_PER_DAY),
@@ -202,7 +195,7 @@ class MemoryDrillCopyTest {
             )
         )
         assertEquals(
-            "Recall is slipping — practice helps",
+            "Recall is slipping",
             MemoryDrillCopy.skillStatusDetail(
                 reason = ConceptDueReason.WEAK_STRENGTH,
                 mastery = initial.copy(strengthPercent = 50),
@@ -210,7 +203,7 @@ class MemoryDrillCopyTest {
             )
         )
         assertEquals(
-            "Next review in about 3 days",
+            "Next review in 3 days",
             MemoryDrillCopy.skillStatusDetail(
                 reason = ConceptDueReason.NOT_DUE,
                 mastery = initial.copy(nextReviewMillis = now + 3 * Sm2Scheduler.MILLIS_PER_DAY),
@@ -223,6 +216,13 @@ class MemoryDrillCopyTest {
                 mastery = initial,
                 nowMillis = now
             ).contains("shield", ignoreCase = true)
+        )
+        assertFalse(
+            MemoryDrillCopy.skillStatusDetail(
+                reason = ConceptDueReason.NOT_DUE,
+                mastery = initial.copy(nextReviewMillis = now + 3 * Sm2Scheduler.MILLIS_PER_DAY),
+                nowMillis = now
+            ).contains("about")
         )
     }
 
@@ -258,10 +258,8 @@ class MemoryDrillCopyTest {
         assertEquals("Skill practiced: XIC", MemoryDrillCopy.practicedLine(listOf(xic)))
         assertEquals("No skills practiced this round.", MemoryDrillCopy.practicedLine(emptyList()))
         assertEquals("Revisit: XIC", MemoryDrillCopy.revisitLine(listOf(xic)))
-        assertEquals(
-            "Nothing to revisit — keep this streak going.",
-            MemoryDrillCopy.revisitLine(emptyList())
-        )
+        assertEquals("Nothing to revisit.", MemoryDrillCopy.revisitLine(emptyList()))
+        assertFalse(MemoryDrillCopy.revisitLine(emptyList()).contains("streak"))
         assertFalse(MemoryDrillCopy.revisitLine(emptyList()).contains("Shield", ignoreCase = true))
     }
 
@@ -284,6 +282,7 @@ class MemoryDrillCopyTest {
         val step = MemoryDrillCopy.recommendedNextStep(emptyList())
         assertEquals(MemoryDrillCopy.CompletionNextStepKind.RETURN_TO_PATHWAY, step.kind)
         assertEquals("Return to pathway", step.label)
+        assertEquals("Continue pathway", step.detail)
         assertFalse(step.label.contains("Shield", ignoreCase = true))
     }
 
@@ -297,6 +296,7 @@ class MemoryDrillCopyTest {
         val step = MemoryDrillCopy.recommendedNextStep(listOf(missed))
         assertEquals(MemoryDrillCopy.CompletionNextStepKind.BACK_TO_DRILLS, step.kind)
         assertEquals("Back to drills", step.label)
+        assertEquals("Practice missed skills again", step.detail)
     }
 
     @Test
@@ -343,5 +343,11 @@ class MemoryDrillCopyTest {
         assertTrue(skill.label.startsWith("XIC"))
         // Lesson link is optional in catalog; when present it must be non-blank.
         skill.relatedLessonId?.let { assertTrue(it.isNotBlank()) }
+    }
+
+    @Test
+    fun `intro subtitle stays short`() {
+        assertEquals("Spaced recall for due skills", MemoryDrillCopy.introSubtitle())
+        assertFalse(MemoryDrillCopy.introSubtitle().contains("prioritizes"))
     }
 }

@@ -383,17 +383,17 @@ private fun NextShiftMissionHeroCard(
     val headline = when {
         nextNode != null -> nextNode.title
         !allFaultsSolved -> "Diagnose Broken PLC Rungs"
-        else -> "Keep Skills Sharp in 60s Drills"
+        else -> "Keep Skills Sharp"
     }
     val summary = when {
         nextNode != null -> summarizeForScan(nextNode.summary, 78)
         !allFaultsSolved -> "Core lessons done — jump into Fault Lab."
-        else -> "All clear! Run a 60s drill or build in Sandbox."
+        else -> "All clear! Run a drill or build in Sandbox."
     }
     val ctaText = when {
         nextNode != null -> "Start Mission (${nextNode.durationMinutes} min)"
         !allFaultsSolved -> "Open Fault Lab"
-        else -> "Run 60s Drill"
+        else -> "Run Drill"
     }
 
     Surface(
@@ -670,7 +670,7 @@ private fun QuickModesActionRow(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Shield,
-                        contentDescription = "60s Drill",
+                        contentDescription = "Drill",
                         tint = drillAccent,
                         modifier = Modifier.size(16.dp)
                     )
@@ -678,7 +678,7 @@ private fun QuickModesActionRow(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "60s Drill",
+                        text = "Drill",
                         style = MaterialTheme.typography.labelMedium,
                         color = OffWhiteText,
                         maxLines = 1

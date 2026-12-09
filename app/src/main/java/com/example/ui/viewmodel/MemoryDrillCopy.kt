@@ -275,13 +275,12 @@ object MemoryDrillCopy {
     }
 
     fun recommendedNextStep(revisitSkills: List<CompletionSkill>): CompletionNextStep {
-        val lessonTarget = revisitSkills.firstOrNull { !it.relatedLessonId.isNullOrBlank() }
-        if (lessonTarget != null) {
-            val lessonId = lessonTarget.relatedLessonId!!
+        for (skill in revisitSkills) {
+            val lessonId = skill.relatedLessonId?.takeIf { it.isNotBlank() } ?: continue
             return CompletionNextStep(
                 kind = CompletionNextStepKind.OPEN_LESSON,
                 label = OPEN_RELATED_LESSON_CTA,
-                detail = "Review ${lessonTarget.label.substringBefore(" —").ifBlank { lessonTarget.label }} in its lesson",
+                detail = "Review ${skill.label.substringBefore(" —").ifBlank { skill.label }} in its lesson",
                 lessonId = lessonId
             )
         }

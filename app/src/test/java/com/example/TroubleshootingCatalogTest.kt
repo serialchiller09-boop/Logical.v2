@@ -51,6 +51,32 @@ class TroubleshootingCatalogTest {
     }
 
     @Test
+    fun `program-backed challenges expose verifyProgram and verifyFix without forced unwrap`() {
+        val programBackedIds = listOf("tr_tank_pid_interlock", "tr_cnc_subroutine_call")
+
+        programBackedIds.forEach { id ->
+            val challenge = requireNotNull(TroubleshootingCatalog.findChallenge(id)) {
+                "Expected catalog challenge $id"
+            }
+            val verifyProgram = requireNotNull(challenge.verifyProgram) {
+                "$id should provide verifyProgram instead of relying on forced unwrap"
+            }
+
+            val viaProgram = verifyProgram(challenge.faultyProgram, challenge.ioControls)
+            val viaFix = challenge.verifyFix(challenge.faultyProgram.rungs, challenge.ioControls)
+
+            assertFalse("$id verifyProgram should fail on faulty starter", viaProgram.passed)
+            assertFalse("$id verifyFix should fail on faulty starter", viaFix.passed)
+            assertEquals(
+                "$id verifyFix should match verifyProgram checks",
+                viaProgram.checks.map { it.label to it.passed },
+                viaFix.checks.map { it.label to it.passed }
+            )
+            assertTrue(viaFix.summary.isNotBlank())
+        }
+    }
+
+    @Test
     fun `repairing all 12 fault challenges via TroubleshootingViewModel passes verification`() {
         val vm = TroubleshootingViewModel()
         if (vm.uiState.value.isScanning) vm.toggleScanning()

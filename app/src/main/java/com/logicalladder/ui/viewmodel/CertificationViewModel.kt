@@ -93,7 +93,8 @@ data class CertificationUiState(
 )
 
 class CertificationViewModel(
-    private val progressRepository: ProgressRepository? = null
+    private val progressRepository: ProgressRepository? = null,
+    private val clockNanos: () -> Long = System::nanoTime
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CertificationUiState())
@@ -498,14 +499,14 @@ class CertificationViewModel(
 
     private fun startCountdownTimer() {
         timerJob?.cancel()
-        clockStartedAtNanos = System.nanoTime()
+        clockStartedAtNanos = clockNanos()
         clockStartedRemaining = _uiState.value.remainingSeconds
         val startedAt = clockStartedAtNanos
         val startedRemaining = clockStartedRemaining
         timerJob = viewModelScope.launch {
             while (isActive && examInForeground && _uiState.value.isRunning && !_uiState.value.isCompleted) {
                 delay(250L)
-                val elapsedSec = ((System.nanoTime() - startedAt) / 1_000_000_000L).toInt()
+                val elapsedSec = ((clockNanos() - startedAt) / 1_000_000_000L).toInt()
                 val nextRemaining = (startedRemaining - elapsedSec).coerceAtLeast(0)
                 if (nextRemaining != _uiState.value.remainingSeconds) {
                     _uiState.update { it.copy(remainingSeconds = nextRemaining) }
@@ -520,7 +521,7 @@ class CertificationViewModel(
 
     private fun freezeExamClock() {
         if (clockStartedAtNanos == 0L) return
-        val elapsedSec = ((System.nanoTime() - clockStartedAtNanos) / 1_000_000_000L).toInt()
+        val elapsedSec = ((clockNanos() - clockStartedAtNanos) / 1_000_000_000L).toInt()
         val nextRemaining = (clockStartedRemaining - elapsedSec).coerceAtLeast(0)
         _uiState.update { it.copy(remainingSeconds = nextRemaining) }
         clockStartedAtNanos = 0L

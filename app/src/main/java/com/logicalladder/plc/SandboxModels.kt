@@ -27,6 +27,7 @@ enum class SandboxDecodeFailure(val userMessage: String) {
     EMPTY("Import failed: empty file"),
     TRUNCATED("Import failed: truncated JSON"),
     DAMAGED("Import failed: damaged JSON"),
+    TOO_LARGE("Import failed: file is too large"),
     INVALID_STRUCTURE("Import failed: not a PLC circuit"),
     NO_CIRCUIT("Import failed: no usable tags or rungs")
 }

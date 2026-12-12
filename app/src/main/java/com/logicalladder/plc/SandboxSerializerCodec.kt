@@ -11,6 +11,9 @@ internal fun classifyParseFailure(error: Throwable): SandboxDecodeFailure {
     if (truncatedMarkers.any { message.contains(it, ignoreCase = true) }) {
         return SandboxDecodeFailure.TRUNCATED
     }
+    if (message.contains("maximum nesting depth", ignoreCase = true)) {
+        return SandboxDecodeFailure.TOO_LARGE
+    }
     if (message.contains("Expected '{'", ignoreCase = true)) {
         return SandboxDecodeFailure.INVALID_STRUCTURE
     }

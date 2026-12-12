@@ -7,10 +7,15 @@ import com.logicalladder.data.local.ExamAttemptEntity
 import com.logicalladder.data.local.LogicalDao
 import com.logicalladder.data.local.NodeProgressEntity
 import com.logicalladder.data.local.UserStatsEntity
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-class ProgressRepository(private val dao: LogicalDao) {
+class ProgressRepository(
+    private val dao: LogicalDao,
+    private val database: RoomDatabase
+) {
 
     val nodeProgressMap: Flow<Map<String, NodeProgressEntity>> =
         dao.observeAllNodeProgress().map { list -> list.associateBy { it.nodeId } }
@@ -48,9 +53,9 @@ class ProgressRepository(private val dao: LogicalDao) {
         scorePercent: Int,
         labsSolvedInLesson: Int,
         nowMillis: Long = System.currentTimeMillis()
-    ) {
+    ) = database.withTransaction {
         ensureInitialized()
-        val node = CurriculumCatalog.findNode(nodeId) ?: return
+        val node = CurriculumCatalog.findNode(nodeId) ?: return@withTransaction
         val existing = dao.getNodeProgress(nodeId)
         val wasAlreadyCompleted = existing?.isCompleted == true
 
@@ -96,13 +101,8 @@ class ProgressRepository(private val dao: LogicalDao) {
 
         // Update XP & daily streak
         val stats = dao.getUserStats() ?: UserStatsEntity()
-        val todayEpoch = nowMillis / 86_400_000L
-        val nextStreak = when {
-            stats.lastActiveEpochDay == 0L -> 1
-            stats.lastActiveEpochDay == todayEpoch -> stats.currentStreakDays.coerceAtLeast(1)
-            stats.lastActiveEpochDay == todayEpoch - 1L -> stats.currentStreakDays + 1
-            else -> 1
-        }
+        val todayEpoch = StreakCalendar.localDayIndex(nowMillis)
+        val nextStreak = advancedStreak(stats, todayEpoch)
         val xpBonus = if (wasAlreadyCompleted) node.xpReward / 3 else node.xpReward
         dao.upsertUserStats(
             stats.copy(
@@ -120,7 +120,7 @@ class ProgressRepository(private val dao: LogicalDao) {
         wasCorrect: Boolean,
         xpEarned: Int = 15,
         nowMillis: Long = System.currentTimeMillis()
-    ) {
+    ) = database.withTransaction {
         ensureInitialized()
         val existing = dao.getConceptMastery(conceptId)
         val updated = Sm2Scheduler.recordReview(
@@ -133,13 +133,8 @@ class ProgressRepository(private val dao: LogicalDao) {
 
         if (wasCorrect) {
             val stats = dao.getUserStats() ?: UserStatsEntity()
-            val todayEpoch = nowMillis / 86_400_000L
-            val nextStreak = when {
-                stats.lastActiveEpochDay == 0L -> 1
-                stats.lastActiveEpochDay == todayEpoch -> stats.currentStreakDays.coerceAtLeast(1)
-                stats.lastActiveEpochDay == todayEpoch - 1L -> stats.currentStreakDays + 1
-                else -> 1
-            }
+            val todayEpoch = StreakCalendar.localDayIndex(nowMillis)
+            val nextStreak = advancedStreak(stats, todayEpoch)
             dao.upsertUserStats(
                 stats.copy(
                     totalXp = stats.totalXp + xpEarned,
@@ -157,8 +152,8 @@ class ProgressRepository(private val dao: LogicalDao) {
     suspend fun flagConceptsForReview(
         conceptIds: Collection<String>,
         nowMillis: Long = System.currentTimeMillis()
-    ) {
-        if (conceptIds.isEmpty()) return
+    ) = database.withTransaction {
+        if (conceptIds.isEmpty()) return@withTransaction
         ensureInitialized()
         conceptIds.distinct().forEach { conceptId ->
             if (CurriculumCatalog.findConcept(conceptId) == null) return@forEach
@@ -178,7 +173,7 @@ class ProgressRepository(private val dao: LogicalDao) {
         xpReward: Int,
         attempts: Int = 1,
         nowMillis: Long = System.currentTimeMillis()
-    ) {
+    ) = database.withTransaction {
         ensureInitialized()
         val existing = dao.getChallengeProgress(challengeId)
         val wasAlreadySolved = existing?.isSolved == true
@@ -199,13 +194,8 @@ class ProgressRepository(private val dao: LogicalDao) {
         )
 
         val stats = dao.getUserStats() ?: UserStatsEntity()
-        val todayEpoch = nowMillis / 86_400_000L
-        val nextStreak = when {
-            stats.lastActiveEpochDay == 0L -> 1
-            stats.lastActiveEpochDay == todayEpoch -> stats.currentStreakDays.coerceAtLeast(1)
-            stats.lastActiveEpochDay == todayEpoch - 1L -> stats.currentStreakDays + 1
-            else -> 1
-        }
+        val todayEpoch = StreakCalendar.localDayIndex(nowMillis)
+        val nextStreak = advancedStreak(stats, todayEpoch)
         val xpBonus = if (wasAlreadySolved) (xpReward / 4).coerceAtLeast(10) else xpReward
         dao.upsertUserStats(
             stats.copy(
@@ -221,11 +211,11 @@ class ProgressRepository(private val dao: LogicalDao) {
         milestoneId: String,
         xpAmount: Int,
         nowMillis: Long = System.currentTimeMillis()
-    ): Boolean {
-        if (xpAmount <= 0) return false
+    ): Boolean = database.withTransaction {
+        if (xpAmount <= 0) return@withTransaction false
         ensureInitialized()
         val existing = dao.getChallengeProgress(milestoneId)
-        if (existing?.isSolved == true) return false
+        if (existing?.isSolved == true) return@withTransaction false
 
         dao.upsertChallengeProgress(
             ChallengeProgressEntity(
@@ -237,13 +227,8 @@ class ProgressRepository(private val dao: LogicalDao) {
         )
 
         val stats = dao.getUserStats() ?: UserStatsEntity()
-        val todayEpoch = nowMillis / 86_400_000L
-        val nextStreak = when {
-            stats.lastActiveEpochDay == 0L -> 1
-            stats.lastActiveEpochDay == todayEpoch -> stats.currentStreakDays.coerceAtLeast(1)
-            stats.lastActiveEpochDay == todayEpoch - 1L -> stats.currentStreakDays + 1
-            else -> 1
-        }
+        val todayEpoch = StreakCalendar.localDayIndex(nowMillis)
+        val nextStreak = advancedStreak(stats, todayEpoch)
         dao.upsertUserStats(
             stats.copy(
                 totalXp = stats.totalXp + xpAmount,
@@ -251,7 +236,7 @@ class ProgressRepository(private val dao: LogicalDao) {
                 lastActiveEpochDay = todayEpoch
             )
         )
-        return true
+        true
     }
 
     suspend fun recordExamAttempt(
@@ -265,7 +250,7 @@ class ProgressRepository(private val dao: LogicalDao) {
         timedOut: Boolean,
         xpReward: Int,
         nowMillis: Long = System.currentTimeMillis()
-    ) {
+    ) = database.withTransaction {
         ensureInitialized()
         val priorPasses = dao.getExamAttemptsForExam(examId).any { it.passed }
         dao.insertExamAttempt(
@@ -283,13 +268,8 @@ class ProgressRepository(private val dao: LogicalDao) {
         )
         if (passed && xpReward > 0) {
             val stats = dao.getUserStats() ?: UserStatsEntity()
-            val todayEpoch = nowMillis / 86_400_000L
-            val nextStreak = when {
-                stats.lastActiveEpochDay == 0L -> 1
-                stats.lastActiveEpochDay == todayEpoch -> stats.currentStreakDays.coerceAtLeast(1)
-                stats.lastActiveEpochDay == todayEpoch - 1L -> stats.currentStreakDays + 1
-                else -> 1
-            }
+            val todayEpoch = StreakCalendar.localDayIndex(nowMillis)
+            val nextStreak = advancedStreak(stats, todayEpoch)
             val bonus = if (priorPasses) (xpReward / 4).coerceAtLeast(25) else xpReward
             dao.upsertUserStats(
                 stats.copy(
@@ -299,5 +279,12 @@ class ProgressRepository(private val dao: LogicalDao) {
                 )
             )
         }
+    }
+
+    private fun advancedStreak(stats: UserStatsEntity, todayEpoch: Long): Int = when {
+        stats.lastActiveEpochDay == 0L -> 1
+        stats.lastActiveEpochDay == todayEpoch -> stats.currentStreakDays.coerceAtLeast(1)
+        stats.lastActiveEpochDay == todayEpoch - 1L -> stats.currentStreakDays + 1
+        else -> 1
     }
 }

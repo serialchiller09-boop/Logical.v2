@@ -11,6 +11,8 @@ import com.logicalladder.ui.viewmodel.SandboxTagKind
  * Encoding/decoding helpers live in SandboxSerializerCodec; JSON lexer in SandboxJsonReader.
  */
 object SandboxSerializer {
+    const val MAX_IMPORT_CHARS = 256 * 1024
+
     fun encode(snapshot: SandboxWorkspaceSnapshot): String = buildString {
         append('{')
         appendKey("version"); append(3); append(',')
@@ -100,6 +102,9 @@ object SandboxSerializer {
     fun tryDecode(json: String): SandboxDecodeResult {
         if (json.isBlank()) {
             return SandboxDecodeResult.Failure(SandboxDecodeFailure.EMPTY)
+        }
+        if (json.length > MAX_IMPORT_CHARS) {
+            return SandboxDecodeResult.Failure(SandboxDecodeFailure.TOO_LARGE)
         }
         val root = try {
             SandboxJsonReader(json).parseObject()

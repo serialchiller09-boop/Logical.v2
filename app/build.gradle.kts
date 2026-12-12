@@ -65,8 +65,7 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      // Minify stays off until a dedicated R8 keep-rule pass is scheduled.
-      isMinifyEnabled = false
+      isMinifyEnabled = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       val releaseSigning = signingConfigs.getByName("release")
       if (releaseSigning.storeFile != null) {

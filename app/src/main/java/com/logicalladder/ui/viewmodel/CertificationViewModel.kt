@@ -39,6 +39,7 @@ import com.logicalladder.plc.ParallelBranchNode
 import com.logicalladder.plc.PidNode
 import com.logicalladder.plc.PlcScanEngine
 import com.logicalladder.plc.PlcSnapshot
+import com.logicalladder.plc.ScanTicker
 import com.logicalladder.plc.ResNode
 import com.logicalladder.plc.RtoNode
 import com.logicalladder.plc.SbrNode
@@ -101,6 +102,10 @@ class CertificationViewModel(
     private var timerJob: Job? = null
     private var scanJob: Job? = null
     private var activeEngine: PlcScanEngine? = null
+    private val pulses = MomentaryPulseGate(viewModelScope)
+    private var examInForeground = true
+    private var clockStartedAtNanos = 0L
+    private var clockStartedRemaining = 0
 
     init {
         progressRepository?.let { repo ->
@@ -179,16 +184,18 @@ class CertificationViewModel(
     }
 
     fun setPracticalIo(tag: String, value: Boolean) {
+        pulses.cancel(tag)
         _uiState.update { it.copy(inputStates = it.inputStates + (tag to value)) }
         activeEngine?.setInputTag(tag, value)
     }
 
     fun pulsePracticalIo(tag: String, activeValue: Boolean) {
-        viewModelScope.launch {
-            setPracticalIo(tag, activeValue)
-            delay(200L)
-            setPracticalIo(tag, !activeValue)
-        }
+        pulses.pulse(
+            tag = tag,
+            holdMillis = 200L,
+            press = { setPracticalIo(tag, activeValue) },
+            release = { setPracticalIo(tag, !activeValue) }
+        )
     }
 
     fun setPracticalAnalog(tag: String, percent: Int) {
@@ -467,27 +474,56 @@ class CertificationViewModel(
             )
         }
         scanJob = viewModelScope.launch {
+            val ticker = ScanTicker()
             while (isActive && _uiState.value.isRunning && !_uiState.value.isCompleted) {
                 delay(50L)
-                val stepSnap = activeEngine?.stepScan(50L) ?: break
+                val stepSnap = activeEngine?.stepScan(ticker.deltaMs()) ?: break
                 _uiState.update { it.copy(plcSnapshot = stepSnap) }
             }
         }
     }
 
+    fun setExamForeground(foreground: Boolean) {
+        if (examInForeground == foreground) return
+        examInForeground = foreground
+        if (!_uiState.value.isRunning || _uiState.value.isCompleted) return
+        if (foreground) {
+            startCountdownTimer()
+        } else {
+            freezeExamClock()
+            timerJob?.cancel()
+            timerJob = null
+        }
+    }
+
     private fun startCountdownTimer() {
         timerJob?.cancel()
+        clockStartedAtNanos = System.nanoTime()
+        clockStartedRemaining = _uiState.value.remainingSeconds
+        val startedAt = clockStartedAtNanos
+        val startedRemaining = clockStartedRemaining
         timerJob = viewModelScope.launch {
-            while (isActive && _uiState.value.isRunning && !_uiState.value.isCompleted) {
-                delay(1000L)
-                val nextRemaining = (_uiState.value.remainingSeconds - 1).coerceAtLeast(0)
-                _uiState.update { it.copy(remainingSeconds = nextRemaining) }
+            while (isActive && examInForeground && _uiState.value.isRunning && !_uiState.value.isCompleted) {
+                delay(250L)
+                val elapsedSec = ((System.nanoTime() - startedAt) / 1_000_000_000L).toInt()
+                val nextRemaining = (startedRemaining - elapsedSec).coerceAtLeast(0)
+                if (nextRemaining != _uiState.value.remainingSeconds) {
+                    _uiState.update { it.copy(remainingSeconds = nextRemaining) }
+                }
                 if (nextRemaining == 0) {
                     submitExam(timedOut = true)
                     break
                 }
             }
         }
+    }
+
+    private fun freezeExamClock() {
+        if (clockStartedAtNanos == 0L) return
+        val elapsedSec = ((System.nanoTime() - clockStartedAtNanos) / 1_000_000_000L).toInt()
+        val nextRemaining = (clockStartedRemaining - elapsedSec).coerceAtLeast(0)
+        _uiState.update { it.copy(remainingSeconds = nextRemaining) }
+        clockStartedAtNanos = 0L
     }
 
     private fun stopAllLoops() {

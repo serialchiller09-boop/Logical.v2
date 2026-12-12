@@ -108,7 +108,7 @@ class LogicalDatabaseUpgradeTest {
 
         withUpgradedDatabase(name) { database ->
             assertLearnerRowsViaRoom(database)
-            val repository = ProgressRepository(database.logicalDao())
+            val repository = ProgressRepository(database.logicalDao(), database)
             repository.ensureInitialized()
             val kept = database.logicalDao().getNodeProgress(NODE_DONE)
             assertEquals(true, kept?.isCompleted)

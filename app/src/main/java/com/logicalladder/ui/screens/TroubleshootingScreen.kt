@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -253,7 +254,8 @@ fun TroubleshootingScreen(
                     text = "Fault-Finding Lab",
                     style = MaterialTheme.typography.titleLarge,
                     color = OffWhiteText,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${activeChallenge.category} • +${activeChallenge.xpReward} XP",
@@ -332,18 +334,32 @@ fun TroubleshootingScreen(
             }
         }
 
+        val pinLab = activeSubTab == TroubleshootingSubTab.FIX_CIRCUIT
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .then(if (pinLab) Modifier else Modifier.verticalScroll(rememberScrollState()))
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             if (activeSubTab == TroubleshootingSubTab.FIX_CIRCUIT) {
                 val activeChallengeIdx = state.challenges.indexOfFirst { it.id == activeChallenge.id }.coerceAtLeast(0)
                 var showTicketDetails by remember(activeChallenge.id) { mutableStateOf(false) }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 188.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
 
                 // Quick Prev/Next + Compact Challenge Selector Chips
                 Row(
@@ -611,7 +627,14 @@ fun TroubleshootingScreen(
                     onSelectScenario = { selectedScenario = it }
                 )
 
-                // Live Ladder Canvas with validation warning overlay & tap-to-edit
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .heightIn(min = 160.dp)
+                ) {
                 LadderCanvasCard(
                     program = LadderProgram(
                         title = activeChallenge.faultyProgram.title,
@@ -628,6 +651,15 @@ fun TroubleshootingScreen(
                     },
                     validationIssues = state.validationIssues
                 )
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
 
                 if (state.subroutines.isNotEmpty()) {
                     Surface(
@@ -691,6 +723,33 @@ fun TroubleshootingScreen(
                     )
                 }
 
+                // Verification Result Checklist with Star Rating celebration
+                state.verificationResult?.let { result ->
+                    val nextChallenge = remember(activeChallenge.id, state.challenges) {
+                        val idx = state.challenges.indexOfFirst { it.id == activeChallenge.id }
+                        if (idx >= 0 && idx + 1 < state.challenges.size) state.challenges[idx + 1] else null
+                    }
+                    val stars = when {
+                        !result.passed -> 0
+                        state.attemptCount <= 1 && !hintUsedForChallenge -> 3
+                        state.attemptCount <= 2 || !hintUsedForChallenge -> 2
+                        else -> 1
+                    }
+                    VerificationResultCard(
+                        result = result,
+                        starsEarned = stars,
+                        xpReward = activeChallenge.xpReward,
+                        hasNextChallenge = nextChallenge != null,
+                        reviewTargets = state.reviewTargets,
+                        onNextChallenge = {
+                            nextChallenge?.let { viewModel.loadChallenge(it.id) }
+                        },
+                        onOpenLesson = onOpenLesson,
+                        onOpenMemory = onOpenMemory
+                    )
+                }
+                }
+
                 // Field I/O testing deck
                 IoControlDeck(
                     controls = activeChallenge.ioControls,
@@ -723,30 +782,6 @@ fun TroubleshootingScreen(
                     )
                 }
 
-                // Verification Result Checklist with Star Rating celebration
-                state.verificationResult?.let { result ->
-                    val nextChallenge = remember(activeChallenge.id, state.challenges) {
-                        val idx = state.challenges.indexOfFirst { it.id == activeChallenge.id }
-                        if (idx >= 0 && idx + 1 < state.challenges.size) state.challenges[idx + 1] else null
-                    }
-                    val stars = when {
-                        !result.passed -> 0
-                        state.attemptCount <= 1 && !hintUsedForChallenge -> 3
-                        state.attemptCount <= 2 || !hintUsedForChallenge -> 2
-                        else -> 1
-                    }
-                    VerificationResultCard(
-                        result = result,
-                        starsEarned = stars,
-                        xpReward = activeChallenge.xpReward,
-                        hasNextChallenge = nextChallenge != null,
-                        reviewTargets = state.reviewTargets,
-                        onNextChallenge = {
-                            nextChallenge?.let { viewModel.loadChallenge(it.id) }
-                        },
-                        onOpenLesson = onOpenLesson,
-                        onOpenMemory = onOpenMemory
-                    )
                 }
             } else {
                 // Dedicated Scan Timer & Single-Step Tab

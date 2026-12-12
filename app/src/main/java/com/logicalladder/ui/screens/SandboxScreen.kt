@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -58,6 +60,8 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -182,14 +186,125 @@ import com.logicalladder.ui.theme.SteelMuted
 import com.logicalladder.ui.viewmodel.SandboxInputType
 import com.logicalladder.ui.viewmodel.SandboxOutputType
 import com.logicalladder.ui.viewmodel.SandboxTagKind
+import com.logicalladder.ui.viewmodel.SandboxLiveScan
 import com.logicalladder.ui.viewmodel.SandboxUiState
 import com.logicalladder.ui.viewmodel.SandboxViewModel
 
-private enum class SandboxSubTab(val label: String, val tag: String) {
-    BUILD("Build", "sandbox_tab_build"),
-    WATCH("Watch & I/O", "sandbox_tab_watch"),
-    TREND("Trend & PID", "sandbox_tab_trend"),
-    SCAN_TIMER("Scan", "sandbox_tab_scan")
+private enum class SandboxSubTab(val label: String, val compactLabel: String, val tag: String) {
+    BUILD("Build", "Build", "sandbox_tab_build"),
+    WATCH("Watch & I/O", "Watch", "sandbox_tab_watch"),
+    TREND("Trend & PID", "Trend", "sandbox_tab_trend"),
+    SCAN_TIMER("Scan", "Scan", "sandbox_tab_scan")
+}
+
+@Composable
+private fun SandboxLiveSnapshot(
+    viewModel: SandboxViewModel,
+    content: @Composable (SandboxLiveScan) -> Unit
+) {
+    val live by viewModel.liveScan.collectAsStateWithLifecycle()
+    content(live)
+}
+
+@Composable
+private fun CompactSandboxActionRow(
+    hasUnsavedChanges: Boolean,
+    hasActiveProgram: Boolean,
+    savedCount: Int,
+    menuExpanded: Boolean,
+    onMenuExpanded: (Boolean) -> Unit,
+    onSave: () -> Unit,
+    onAddTag: () -> Unit,
+    onOpenSaved: () -> Unit,
+    onOpenCrossRef: () -> Unit,
+    onExport: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+    ) {
+        Button(
+            onClick = onSave,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (hasUnsavedChanges) LogixGreen else LogixGreenDim,
+                contentColor = if (hasUnsavedChanges) ObsidianBg else LogixGreen
+            ),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .minimumInteractiveComponentSize()
+                .testTag("sandbox_save_button")
+        ) {
+            Icon(Icons.Filled.Save, contentDescription = "Save", modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = if (hasUnsavedChanges) "Save" else "Saved",
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1
+            )
+        }
+        OutlinedButton(
+            onClick = onAddTag,
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .minimumInteractiveComponentSize()
+                .testTag("sandbox_add_tag_button")
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "Add tag", tint = IndustrialCyan, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Tag", color = IndustrialCyan, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+        Box {
+            OutlinedButton(
+                onClick = { onMenuExpanded(true) },
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .minimumInteractiveComponentSize()
+                    .testTag("sandbox_more_actions_button")
+            ) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "More actions", tint = OffWhiteText)
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { onMenuExpanded(false) }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(if (hasActiveProgram) "Saved ($savedCount)" else "Saved") },
+                    onClick = {
+                        onMenuExpanded(false)
+                        onOpenSaved()
+                    },
+                    modifier = Modifier.testTag("sandbox_saved_button")
+                )
+                DropdownMenuItem(
+                    text = { Text("Cross reference") },
+                    onClick = {
+                        onMenuExpanded(false)
+                        onOpenCrossRef()
+                    },
+                    modifier = Modifier.testTag("sandbox_xref_button")
+                )
+                DropdownMenuItem(
+                    text = { Text("Export JSON") },
+                    onClick = {
+                        onMenuExpanded(false)
+                        onExport()
+                    },
+                    modifier = Modifier.testTag("sandbox_export_json_button")
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -215,6 +330,7 @@ fun SandboxScreen(
     var editingCommentRungIdx by remember { mutableStateOf<Int?>(null) }
     var activeSubTab by remember { mutableStateOf(SandboxSubTab.BUILD) }
     var selectedMachineScenario by remember { mutableStateOf(MachineScenario.AUTO) }
+    var showMoreActions by remember { mutableStateOf(false) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
     var showCrossRefSheet by remember { mutableStateOf(false) }
     var showNewRoutineDialog by remember { mutableStateOf(false) }
@@ -291,17 +407,22 @@ fun SandboxScreen(
             }
     ) {
         val isWideWorkbench = maxWidth >= 760.dp
+        val pinWorkbench = !isWideWorkbench && activeSubTab == SandboxSubTab.BUILD
         val maxContentWidth = if (isWideWorkbench) 1180.dp else 640.dp
+        val pageScroll = rememberScrollState()
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .then(if (pinWorkbench) Modifier else Modifier.verticalScroll(pageScroll))
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.widthIn(max = maxContentWidth).fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = maxContentWidth)
+                    .fillMaxWidth()
+                    .then(if (pinWorkbench) Modifier.weight(1f) else Modifier)
             ) {
             // Compact Header
             Column(
@@ -404,6 +525,7 @@ fun SandboxScreen(
                 }
 
                 // Compact Workspace Actions Bar: Save, Saved Library, Add Tag, Export
+                if (isWideWorkbench) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
@@ -538,6 +660,23 @@ fun SandboxScreen(
                         )
                     }
                 }
+                } else {
+                    CompactSandboxActionRow(
+                        hasUnsavedChanges = state.hasUnsavedChanges,
+                        hasActiveProgram = state.activeSavedProgramId != null,
+                        savedCount = state.savedPrograms.size,
+                        menuExpanded = showMoreActions,
+                        onMenuExpanded = { showMoreActions = it },
+                        onSave = { showSaveDialog = true },
+                        onAddTag = { showAddTagDialog = true },
+                        onOpenSaved = { showSavedSheet = true },
+                        onOpenCrossRef = { showCrossRefSheet = true },
+                        onExport = {
+                            pendingExportJson = viewModel.exportCurrentWorkspaceJson()
+                            exportJsonLauncher.launch(sanitizeJsonFileName(state.programTitle))
+                        }
+                    )
+                }
 
                 // Compact Sub-tab Switcher (Build | Watch & I/O | Scan Timer)
                 Surface(
@@ -552,10 +691,11 @@ fun SandboxScreen(
                     ) {
                         SandboxSubTab.entries.forEach { tab ->
                             val selected = activeSubTab == tab
+                            val baseLabel = if (isWideWorkbench) tab.label else tab.compactLabel
                             val label = if (tab == SandboxSubTab.WATCH && state.forcedTags.isNotEmpty()) {
-                                "${tab.label} (${state.forcedTags.size})"
+                                "$baseLabel (${state.forcedTags.size})"
                             } else {
-                                tab.label
+                                baseLabel
                             }
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -592,11 +732,13 @@ fun SandboxScreen(
                 }
             }
 
-            state.plcSnapshot.watchdogFault?.let { fault ->
-                WatchdogFaultBanner(
-                    fault = fault,
-                    onClearFault = viewModel::clearWatchdogFault
-                )
+            SandboxLiveSnapshot(viewModel) { live ->
+                live.snapshot.watchdogFault?.let { fault ->
+                    WatchdogFaultBanner(
+                        fault = fault,
+                        onClearFault = viewModel::clearWatchdogFault
+                    )
+                }
             }
 
             when (activeSubTab) {
@@ -720,14 +862,16 @@ fun SandboxScreen(
                     }
 
                     // Multi-Routine Tabs (MainRoutine + Subroutines)
-                    RoutineTabStrip(
-                        program = state.program,
-                        activeRoutineId = state.activeRoutineId,
-                        executedRoutineIds = state.plcSnapshot.executedRoutineIds,
-                        onSelectRoutine = viewModel::selectRoutine,
-                        onAddSubroutine = { showNewRoutineDialog = true },
-                        onEditSubroutine = { editingSubroutine = it }
-                    )
+                    SandboxLiveSnapshot(viewModel) { live ->
+                        RoutineTabStrip(
+                            program = state.program,
+                            activeRoutineId = state.activeRoutineId,
+                            executedRoutineIds = live.snapshot.executedRoutineIds,
+                            onSelectRoutine = viewModel::selectRoutine,
+                            onAddSubroutine = { showNewRoutineDialog = true },
+                            onEditSubroutine = { editingSubroutine = it }
+                        )
+                    }
 
                     // Live Plant Floor Machine Visualizer
                     val activeForcesBanner: @Composable () -> Unit = {
@@ -779,8 +923,9 @@ fun SandboxScreen(
                     }
 
                     val machineCard: @Composable () -> Unit = {
+                        SandboxLiveSnapshot(viewModel) { live ->
                         MachineVisualizerCard(
-                            snapshot = state.plcSnapshot,
+                            snapshot = live.snapshot,
                             programTags = state.tags.map { it.name },
                             hasValidationErrors = state.validationIssues.any {
                                 it.severity == ValidationSeverity.ERROR
@@ -794,12 +939,14 @@ fun SandboxScreen(
                             compactMode = isMachineCompact,
                             onToggleCompact = { isMachineCompact = !isMachineCompact }
                         )
+                        }
                     }
 
                     val ladderCard: @Composable () -> Unit = {
+                        SandboxLiveSnapshot(viewModel) { live ->
                         LadderCanvasCard(
                             program = state.program,
-                            snapshot = state.plcSnapshot,
+                            snapshot = live.snapshot,
                             selectedRungIndex = state.selectedRungIndex,
                             onSelectRung = viewModel::selectRung,
                             onNodeClick = { rungIdx, node ->
@@ -814,6 +961,7 @@ fun SandboxScreen(
                                 dropZoneBounds = coords.boundsInRoot()
                             }
                         )
+                        }
                     }
 
                     val activeRung = state.rungs.getOrNull(state.selectedRungIndex)
@@ -842,10 +990,11 @@ fun SandboxScreen(
                     }
 
                     val ioDeck: @Composable () -> Unit = {
+                        SandboxLiveSnapshot(viewModel) { live ->
                         IoControlDeck(
                             controls = state.ioControls,
                             inputStates = state.inputStates,
-                            snapshot = state.plcSnapshot,
+                            snapshot = live.snapshot,
                             onSetInput = viewModel::setIoState,
                             onPulseInput = viewModel::pulseIo,
                             onResetPlc = viewModel::resetPlc,
@@ -855,6 +1004,7 @@ fun SandboxScreen(
                                 null
                             }
                         )
+                        }
                     }
 
                     if (isWideWorkbench) {
@@ -881,33 +1031,65 @@ fun SandboxScreen(
                             }
                         }
                     } else {
-                        if (!state.ultraCompactMode) {
-                            machineCard()
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 148.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                if (!state.ultraCompactMode) {
+                                    machineCard()
+                                }
+                                activeForcesBanner()
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .heightIn(min = 160.dp)
+                            ) {
+                                ladderCard()
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 210.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                builderCard()
+                            }
+                            ioDeck()
                         }
-                        activeForcesBanner()
-                        ladderCard()
-                        builderCard()
-                        ioDeck()
                     }
                 }
 
                 SandboxSubTab.WATCH -> {
                     // Hardware Rack: 6 Green LEDs, 2 Amber LEDs, 2 Analog Out Potentiometers
+                    SandboxLiveSnapshot(viewModel) { live ->
                     HardwareRackPanel(
                         tags = state.tags,
-                        snapshot = state.plcSnapshot,
+                        snapshot = live.snapshot,
                         analogValues = state.analogValues,
                         onSetAnalogValue = viewModel::setAnalogValue
                     )
+                    }
 
-                    // Live Tag Watch Table & I/O Forcing
+                    SandboxLiveSnapshot(viewModel) { live ->
                     WatchAndForcePanel(
                         tags = state.tags,
-                        snapshot = state.plcSnapshot,
+                        snapshot = live.snapshot,
                         forcedTags = state.forcedTags,
                         onSetForce = viewModel::setTagForce,
                         onClearAllForces = viewModel::clearAllForces
                     )
+                    }
 
                     // Tag Directory Strip
                     Surface(
@@ -977,7 +1159,7 @@ fun SandboxScreen(
                                                     contentAlignment = Alignment.Center,
                                                     modifier = Modifier
                                                         .padding(start = 2.dp)
-                                                        .size(26.dp)
+                                                        .size(48.dp)
                                                         .clip(RoundedCornerShape(6.dp))
                                                         .clickable { viewModel.removeTag(tag.name) }
                                                 ) {
@@ -998,15 +1180,17 @@ fun SandboxScreen(
                 }
 
                 SandboxSubTab.TREND -> {
+                    SandboxLiveSnapshot(viewModel) { live ->
                     TrendChartPanel(
-                        channels = state.trendChannels,
-                        samples = state.trendSamples,
-                        snapshot = state.plcSnapshot,
+                        channels = live.trendChannels,
+                        samples = live.trendSamples,
+                        snapshot = live.snapshot,
                         isScanning = state.isScanning,
                         onToggleScan = viewModel::toggleScanning,
                         onStepScan = viewModel::stepSingleScan,
                         onUpdatePidTuning = viewModel::updatePidTuning
                     )
+                    }
                 }
 
                 SandboxSubTab.SCAN_TIMER -> {
@@ -1068,13 +1252,15 @@ fun SandboxScreen(
                     }
 
                     // PLC Scan Cycle & Current Rung Scan-Time Diagnostics
+                    SandboxLiveSnapshot(viewModel) { live ->
                     ScanDiagnosticsPanel(
                         rungs = state.rungs,
                         selectedRungIndex = state.selectedRungIndex,
-                        snapshot = state.plcSnapshot,
+                        snapshot = live.snapshot,
                         isScanning = state.isScanning,
                         onSelectRung = viewModel::selectRung
                     )
+                    }
                 }
             }
 
@@ -1919,7 +2105,7 @@ private fun ElementChip(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .padding(start = 4.dp)
-                        .size(26.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(onClick = onRemove)
                 ) {

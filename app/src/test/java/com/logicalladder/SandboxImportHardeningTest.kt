@@ -198,4 +198,31 @@ class SandboxImportHardeningTest {
         assertTrue(vm.uiState.value.rungs[0].inputs.any { it is XicNode })
         assertTrue(vm.uiState.value.statusMessage.orEmpty().contains("Imported"))
     }
+
+    @Test
+    fun `oversized JSON returns TOO_LARGE`() {
+        val payload = "x".repeat(SandboxSerializer.MAX_IMPORT_CHARS + 1)
+        val result = SandboxSerializer.tryDecode(payload)
+        assertTrue(result is SandboxDecodeResult.Failure)
+        assertEquals(
+            SandboxDecodeFailure.TOO_LARGE,
+            (result as SandboxDecodeResult.Failure).reason
+        )
+    }
+
+    @Test
+    fun `deeply nested JSON returns TOO_LARGE`() {
+        val payload = buildString {
+            append('{')
+            repeat(40) { append("\"a\":{") }
+            append("\"a\":1")
+            repeat(41) { append('}') }
+        }
+        val result = SandboxSerializer.tryDecode(payload)
+        assertTrue(result is SandboxDecodeResult.Failure)
+        assertEquals(
+            SandboxDecodeFailure.TOO_LARGE,
+            (result as SandboxDecodeResult.Failure).reason
+        )
+    }
 }

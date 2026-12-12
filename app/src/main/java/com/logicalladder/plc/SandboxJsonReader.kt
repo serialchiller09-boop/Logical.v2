@@ -1,9 +1,22 @@
 package com.logicalladder.plc
 
-internal class SandboxJsonReader(private val input: String) {
+internal class SandboxJsonReader(
+    private val input: String,
+    private val maxDepth: Int = MAX_JSON_DEPTH
+) {
     private var pos = 0
+    private var depth = 0
 
     fun parseObject(): Map<String, Any?> {
+        enter()
+        try {
+            return parseObjectBody()
+        } finally {
+            depth--
+        }
+    }
+
+    private fun parseObjectBody(): Map<String, Any?> {
         skipWhitespace()
         expect('{')
         val map = linkedMapOf<String, Any?>()
@@ -32,6 +45,15 @@ internal class SandboxJsonReader(private val input: String) {
     }
 
     private fun parseArray(): List<Any?> {
+        enter()
+        try {
+            return parseArrayBody()
+        } finally {
+            depth--
+        }
+    }
+
+    private fun parseArrayBody(): List<Any?> {
         expect('[')
         val list = mutableListOf<Any?>()
         skipWhitespace()
@@ -150,5 +172,14 @@ internal class SandboxJsonReader(private val input: String) {
         while (pos < input.length && input[pos].isWhitespace()) {
             pos++
         }
+    }
+
+    private fun enter() {
+        depth++
+        if (depth > maxDepth) error("JSON exceeds maximum nesting depth")
+    }
+
+    companion object {
+        const val MAX_JSON_DEPTH = 32
     }
 }

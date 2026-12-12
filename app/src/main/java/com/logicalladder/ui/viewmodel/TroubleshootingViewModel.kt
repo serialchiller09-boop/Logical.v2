@@ -40,6 +40,7 @@ import com.logicalladder.plc.PidNode
 import com.logicalladder.plc.PlcRoutine
 import com.logicalladder.plc.PlcScanEngine
 import com.logicalladder.plc.PlcSnapshot
+import com.logicalladder.plc.ScanTicker
 import com.logicalladder.plc.ProcessPlantModel
 import com.logicalladder.plc.ResNode
 import com.logicalladder.plc.RtoNode
@@ -113,6 +114,7 @@ class TroubleshootingViewModel(
 
     private var scanEngine: PlcScanEngine? = null
     private var scanJob: Job? = null
+    private val pulses = MomentaryPulseGate(viewModelScope)
     private var nextNodeCounter = 100
 
     init {
@@ -228,6 +230,7 @@ class TroubleshootingViewModel(
     }
 
     fun setIoState(tag: String, value: Boolean) {
+        pulses.cancel(tag)
         _uiState.update { state ->
             state.copy(inputStates = state.inputStates + (tag to value))
         }
@@ -249,11 +252,12 @@ class TroubleshootingViewModel(
     }
 
     fun pulseIo(tag: String, activeValue: Boolean) {
-        viewModelScope.launch {
-            setIoState(tag, activeValue)
-            delay(180L)
-            setIoState(tag, !activeValue)
-        }
+        pulses.pulse(
+            tag = tag,
+            holdMillis = 180L,
+            press = { setIoState(tag, activeValue) },
+            release = { setIoState(tag, !activeValue) }
+        )
     }
 
     fun toggleHint() {
@@ -781,10 +785,11 @@ class TroubleshootingViewModel(
 
     private fun startScanLoop() {
         scanJob?.cancel()
+        val ticker = ScanTicker()
         scanJob = viewModelScope.launch {
             while (isActive && _uiState.value.isScanning) {
                 delay(50L)
-                val snap = scanEngine?.stepScan(50L)
+                val snap = scanEngine?.stepScan(ticker.deltaMs())
                 if (snap != null) {
                     _uiState.update { it.copy(plcSnapshot = snap) }
                 }

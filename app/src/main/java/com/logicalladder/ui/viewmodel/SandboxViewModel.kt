@@ -61,8 +61,10 @@ import com.logicalladder.plc.XioNode
 import com.logicalladder.ui.components.ScanWaveformSample
 import com.logicalladder.ui.components.WaveformChannelExtractor
 import com.logicalladder.ui.components.WaveformChannelSpec
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -309,6 +311,12 @@ data class SandboxUiState(
         }.distinct()
 }
 
+data class SandboxLiveScan(
+    val snapshot: PlcSnapshot = PlcSnapshot(),
+    val trendChannels: List<WaveformChannelSpec> = emptyList(),
+    val trendSamples: List<ScanWaveformSample> = emptyList()
+)
+
 class SandboxViewModel(
     private val sandboxRepository: SandboxProgramRepository? = null,
     private val progressRepository: ProgressRepository? = null
@@ -317,9 +325,13 @@ class SandboxViewModel(
     private val _uiState = MutableStateFlow(SandboxUiState())
     val uiState: StateFlow<SandboxUiState> = _uiState.asStateFlow()
 
+    private val _liveScan = MutableStateFlow(SandboxLiveScan())
+    val liveScan: StateFlow<SandboxLiveScan> = _liveScan.asStateFlow()
+
     private var engine: PlcScanEngine? = null
     private var scanJob: Job? = null
     private var draftSaveJob: Job? = null
+    private val pulses = MomentaryPulseGate(viewModelScope)
     private var nodeIdCounter = 100
     private var hasUserEditedSinceInit = false
 
@@ -1406,6 +1418,7 @@ class SandboxViewModel(
                 statusMessage = "Watchdog fault cleared"
             )
         }
+        publishLive(snap)
     }
 
     fun updatePidTuning(loopTag: String, kp: Float, ki: Float, kd: Float) {
@@ -1437,7 +1450,7 @@ class SandboxViewModel(
                 highlightedRungIndex = null
             )
         }
-        evaluateGuidedMissionAndAwardXp()
+        evaluateGuidedMissionAndAwardXp(_liveScan.value.snapshot)
     }
 
     fun addRung(comment: String = "New rung logic") {
@@ -2175,6 +2188,7 @@ class SandboxViewModel(
     }
 
     fun setIoState(tag: String, value: Boolean) {
+        pulses.cancel(tag)
         hasUserEditedSinceInit = true
         engine?.setInputTag(tag, value)
         val isMaintainedSelector = _uiState.value.tags.any {
@@ -2211,11 +2225,12 @@ class SandboxViewModel(
     }
 
     fun pulseIo(tag: String, activeValue: Boolean) {
-        setIoState(tag, activeValue)
-        viewModelScope.launch {
-            delay(650L)
-            setIoState(tag, !activeValue)
-        }
+        pulses.pulse(
+            tag = tag,
+            holdMillis = 650L,
+            press = { setIoState(tag, activeValue) },
+            release = { setIoState(tag, !activeValue) }
+        )
     }
 
     fun toggleScanning() {
@@ -2247,7 +2262,9 @@ class SandboxViewModel(
                 trendSamples = nextSamples
             )
         }
-        evaluateGuidedMissionAndAwardXp()
+        val published = _uiState.value
+        publishLive(published.plcSnapshot, published.trendChannels, published.trendSamples)
+        evaluateGuidedMissionAndAwardXp(published.plcSnapshot)
     }
 
     fun setTagForce(tag: String, value: Boolean?) {
@@ -2272,6 +2289,7 @@ class SandboxViewModel(
                 statusMessage = msg
             )
         }
+        publishLive(snap)
         scheduleDraftSave()
     }
 
@@ -2287,6 +2305,7 @@ class SandboxViewModel(
                 statusMessage = "Cleared all I/O forces"
             )
         }
+        publishLive(snap)
         scheduleDraftSave()
     }
 
@@ -2311,6 +2330,7 @@ class SandboxViewModel(
                 statusMessage = "PLC registers & forces reset"
             )
         }
+        publishLive(snap, samples = emptyList())
     }
 
     fun clearStatusMessage() {
@@ -2434,19 +2454,32 @@ class SandboxViewModel(
                 validationIssues = issues
             )
         }
-        evaluateGuidedMissionAndAwardXp()
+        publishLive(snap, channels, initialSamples)
+        evaluateGuidedMissionAndAwardXp(snap)
         if (state.isScanning) {
             startScanLoop()
         }
     }
 
-    private fun evaluateGuidedMissionAndAwardXp() {
+    private fun publishLive(
+        snapshot: PlcSnapshot,
+        channels: List<WaveformChannelSpec> = _liveScan.value.trendChannels,
+        samples: List<ScanWaveformSample> = _liveScan.value.trendSamples
+    ) {
+        _liveScan.value = SandboxLiveScan(
+            snapshot = snapshot,
+            trendChannels = channels,
+            trendSamples = samples
+        )
+    }
+
+    private fun evaluateGuidedMissionAndAwardXp(snapshot: PlcSnapshot) {
         val state = _uiState.value
         val missionId = state.activeMissionId ?: return
         val mission = GuidedSandboxMissionCatalog.findMission(missionId)
         val evaluation = mission.evaluate(
             state.mainRungs,
-            state.plcSnapshot,
+            snapshot,
             state.validationIssues,
             state.selectedRungIndex
         )
@@ -2457,7 +2490,9 @@ class SandboxViewModel(
         }
 
         if (newlyPassed.isEmpty()) {
-            _uiState.update { it.copy(missionEvaluation = evaluation) }
+            if (state.missionEvaluation != evaluation) {
+                _uiState.update { it.copy(missionEvaluation = evaluation) }
+            }
             return
         }
 
@@ -2490,29 +2525,28 @@ class SandboxViewModel(
 
     fun startScanLoop() {
         scanJob?.cancel()
+        var lastTickNanos = System.nanoTime()
         scanJob = viewModelScope.launch {
             while (isActive) {
                 delay(50L)
                 val currentEngine = engine ?: break
-                val snap = currentEngine.stepScan(50L)
-                _uiState.update { state ->
-                    val channels = state.trendChannels.ifEmpty {
-                        WaveformChannelExtractor.extractChannels(state.rungs, snap, state.program, maxChannels = 10)
-                    }
-                    val nextSamples = WaveformChannelExtractor.appendSample(
-                        history = state.trendSamples,
-                        channels = channels,
-                        snapshot = snap,
-                        maxHistory = WaveformChannelExtractor.MAX_TREND_SAMPLES
-                    )
-                    state.copy(
-                        plcSnapshot = snap,
-                        trendChannels = channels,
-                        trendSamples = nextSamples
-                    )
+                val now = System.nanoTime()
+                val deltaMs = ((now - lastTickNanos) / 1_000_000L).coerceIn(1L, 200L)
+                lastTickNanos = now
+                val snap = currentEngine.stepScan(deltaMs)
+                val state = _uiState.value
+                val channels = _liveScan.value.trendChannels.ifEmpty {
+                    WaveformChannelExtractor.extractChannels(state.rungs, snap, state.program, maxChannels = 10)
                 }
-                if (_uiState.value.activeMissionId != null) {
-                    evaluateGuidedMissionAndAwardXp()
+                val nextSamples = WaveformChannelExtractor.appendSample(
+                    history = _liveScan.value.trendSamples,
+                    channels = channels,
+                    snapshot = snap,
+                    maxHistory = WaveformChannelExtractor.MAX_TREND_SAMPLES
+                )
+                publishLive(snap, channels, nextSamples)
+                if (state.activeMissionId != null) {
+                    evaluateGuidedMissionAndAwardXp(snap)
                 }
             }
         }
@@ -2524,8 +2558,21 @@ class SandboxViewModel(
     }
 
     override fun onCleared() {
-        super.onCleared()
+        val repo = sandboxRepository
+        val pendingDraft = draftSaveJob
+        val state = _uiState.value
         stopScanLoop()
         draftSaveJob?.cancel()
+        draftSaveJob = null
+        if (repo != null && pendingDraft != null) {
+            runBlocking(Dispatchers.IO) {
+                repo.saveDraft(
+                    workspace = state.toWorkspaceSnapshot(),
+                    activeSavedProgramId = state.activeSavedProgramId,
+                    hasUnsavedChanges = state.hasUnsavedChanges
+                )
+            }
+        }
+        super.onCleared()
     }
 }

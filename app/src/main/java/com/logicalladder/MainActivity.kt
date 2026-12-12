@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
 
         val database = LogicalDatabase.getInstance(applicationContext)
         val dao = database.logicalDao()
-        val repository = ProgressRepository(dao)
+        val repository = ProgressRepository(dao, database)
         val sandboxRepository = RoomSandboxProgramRepository(dao)
         val factory = LogicalViewModelFactory(repository, sandboxRepository)
 

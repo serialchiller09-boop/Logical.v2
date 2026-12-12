@@ -13,6 +13,7 @@ import com.logicalladder.plc.LabExecutionHistory
 import com.logicalladder.plc.LadderProgram
 import com.logicalladder.plc.PlcScanEngine
 import com.logicalladder.plc.PlcSnapshot
+import com.logicalladder.plc.ScanTicker
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,7 @@ class LessonViewModel(
 
     private var activeEngine: PlcScanEngine? = null
     private var scanJob: Job? = null
+    private val pulses = MomentaryPulseGate(viewModelScope)
     private var labHistory = LabExecutionHistory()
     private var activeObjectiveId: String? = null
     private var activeIoControls: List<IoControlSpec> = emptyList()
@@ -136,6 +138,7 @@ class LessonViewModel(
     }
 
     fun setIoState(tag: String, value: Boolean, isBench: Boolean) {
+        pulses.cancel(tag)
         val engine = activeEngine ?: return
         engine.setInputTag(tag, value)
         if (isBench) {
@@ -146,11 +149,12 @@ class LessonViewModel(
     }
 
     fun pulseIo(tag: String, activeValue: Boolean, isBench: Boolean) {
-        setIoState(tag, activeValue, isBench)
-        viewModelScope.launch {
-            delay(650L)
-            setIoState(tag, !activeValue, isBench)
-        }
+        pulses.pulse(
+            tag = tag,
+            holdMillis = 650L,
+            press = { setIoState(tag, activeValue, isBench) },
+            release = { setIoState(tag, !activeValue, isBench) }
+        )
     }
 
     fun setBenchAnalogTag(tag: String, percent: Int) {
@@ -262,12 +266,13 @@ class LessonViewModel(
     }
 
     private fun startScanLoop(isBench: Boolean) {
-        scanJob?.cancel()
+        stopScanLoop()
+        val ticker = ScanTicker()
         scanJob = viewModelScope.launch {
             while (isActive) {
                 delay(50L)
                 val engine = activeEngine ?: break
-                val snap = engine.stepScan(50L)
+                val snap = engine.stepScan(ticker.deltaMs())
                 if (isBench) {
                     _benchState.update { it.copy(plcSnapshot = snap) }
                 } else {

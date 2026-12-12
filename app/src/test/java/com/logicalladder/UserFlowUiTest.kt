@@ -71,7 +71,7 @@ class UserFlowUiTest {
         db = Room.inMemoryDatabaseBuilder(context, LogicalDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        progressRepository = ProgressRepository(db.logicalDao())
+        progressRepository = ProgressRepository(db.logicalDao(), db)
         runBlocking { progressRepository.ensureInitialized() }
     }
 
@@ -189,6 +189,9 @@ class UserFlowUiTest {
             }
         }
 
+        if (composeRule.onAllNodesWithTag("sandbox_more_actions_button").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("sandbox_more_actions_button").performClick()
+        }
         composeRule.onNodeWithTag("sandbox_saved_button").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("sheet_import_json_button").fetchSemanticsNodes().isNotEmpty()

@@ -884,7 +884,7 @@ private fun ContactSymbolView(
                         Text(
                             text = "FRC",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = PanelAmber,
@@ -1003,7 +1003,7 @@ private fun OneShotSymbolView(
                         Text(
                             text = "FRC",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = PanelAmber,
@@ -1599,7 +1599,7 @@ private fun CoilSymbolView(
                         Text(
                             text = "FRC",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = PanelAmber,
@@ -1655,7 +1655,7 @@ private fun TimerBlockView(
                         ) {
                             Text(
                                 text = "RET",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = PanelAmber,
                                 modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
                             )
@@ -1926,7 +1926,7 @@ private fun MoveBlockView(
                 ) {
                     Text(
                         text = if (isRungTrue) "EXEC" else "HOLD",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                         color = if (isRungTrue) LogixGreen else SteelMuted,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
@@ -1986,7 +1986,7 @@ private fun MathBlockView(
                 ) {
                     Text(
                         text = if (isRungTrue) "EXEC" else "HOLD",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                         color = if (isRungTrue) LogixGreen else SteelMuted,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
@@ -2051,7 +2051,7 @@ private fun FlowControlBlockView(
                 ) {
                     Text(
                         text = if (isRungTrue) "EXEC" else "IDLE",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                         color = if (isRungTrue) LogixGreen else SteelMuted,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )

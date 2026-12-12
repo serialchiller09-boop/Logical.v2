@@ -541,4 +541,28 @@ class AdvancedPlcAndCertificationTest {
         val checker = CurriculumCatalog.objectiveCheckerFor(pidLab.objectiveId)
         assertTrue(checker.isSatisfied(pidSnap, com.logicalladder.plc.LabExecutionHistory()))
     }
+
+    @Test
+    fun `exam countdown pauses while the screen is in the background`() {
+        var nanos = 1_000_000_000L
+        val vm = CertificationViewModel(clockNanos = { nanos })
+        vm.startExam("cert_tech_1")
+        val limit = vm.uiState.value.remainingSeconds
+        assertTrue(limit > 10)
+
+        vm.setExamForeground(false)
+        nanos += 4_000_000_000L
+        testDispatcher.scheduler.advanceTimeBy(4_000)
+        assertEquals(limit, vm.uiState.value.remainingSeconds)
+        assertTrue(vm.uiState.value.isRunning)
+
+        vm.setExamForeground(true)
+        nanos += 2_000_000_000L
+        testDispatcher.scheduler.advanceTimeBy(250)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(limit - 2, vm.uiState.value.remainingSeconds)
+        assertFalse(vm.uiState.value.isCompleted)
+
+        vm.exitToHub()
+    }
 }

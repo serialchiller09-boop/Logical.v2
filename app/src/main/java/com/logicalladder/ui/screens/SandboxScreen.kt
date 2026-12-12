@@ -408,6 +408,10 @@ fun SandboxScreen(
     ) {
         val isWideWorkbench = maxWidth >= 760.dp
         val pinWorkbench = !isWideWorkbench && activeSubTab == SandboxSubTab.BUILD
+        val shortWorkbench = maxHeight < 760.dp
+        val machineCap = if (shortWorkbench) 72.dp else 148.dp
+        val builderCap = if (shortWorkbench) 96.dp else 210.dp
+        val ladderMin = if (shortWorkbench) 72.dp else 160.dp
         val maxContentWidth = if (isWideWorkbench) 1180.dp else 640.dp
         val pageScroll = rememberScrollState()
         Column(
@@ -744,7 +748,18 @@ fun SandboxScreen(
             when (activeSubTab) {
                 SandboxSubTab.BUILD -> {
                     val guidedHint = state.missionEvaluation?.nextHint
-
+                    // On a short phone this strip scrolls so the ladder and field I/O stay in view.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (shortWorkbench) {
+                                    Modifier.heightIn(max = 72.dp).verticalScroll(rememberScrollState())
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
                     if (!state.ultraCompactMode) {
                         // Preset Strip + Toggleable Pattern Library Chip
                         Row(
@@ -872,6 +887,7 @@ fun SandboxScreen(
                             onEditSubroutine = { editingSubroutine = it }
                         )
                     }
+                    }
 
                     // Live Plant Floor Machine Visualizer
                     val activeForcesBanner: @Composable () -> Unit = {
@@ -942,7 +958,7 @@ fun SandboxScreen(
                         }
                     }
 
-                    val ladderCard: @Composable () -> Unit = {
+                    val ladderCard: @Composable (Modifier) -> Unit = { extraModifier ->
                         SandboxLiveSnapshot(viewModel) { live ->
                         LadderCanvasCard(
                             program = state.program,
@@ -957,7 +973,7 @@ fun SandboxScreen(
                             highlightedRungIndex = state.highlightedRungIndex,
                             isDropTargetActive = isOverDropZone,
                             validationIssues = state.validationIssues,
-                            modifier = Modifier.onGloballyPositioned { coords ->
+                            modifier = extraModifier.onGloballyPositioned { coords ->
                                 dropZoneBounds = coords.boundsInRoot()
                             }
                         )
@@ -1026,7 +1042,7 @@ fun SandboxScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1.25f)
                             ) {
-                                ladderCard()
+                                ladderCard(Modifier)
                                 builderCard()
                             }
                         }
@@ -1036,12 +1052,19 @@ fun SandboxScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
+                                .testTag("sandbox_workbench")
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 148.dp)
+                                    .then(
+                                        if (shortWorkbench) {
+                                            Modifier.height(40.dp)
+                                        } else {
+                                            Modifier.weight(0.22f).heightIn(max = machineCap)
+                                        }
+                                    )
                                     .verticalScroll(rememberScrollState())
                             ) {
                                 if (!state.ultraCompactMode) {
@@ -1053,19 +1076,39 @@ fun SandboxScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
-                                    .heightIn(min = 160.dp)
+                                    .then(if (shortWorkbench) Modifier else Modifier.heightIn(min = ladderMin))
+                                    .testTag("sandbox_ladder_slot")
                             ) {
-                                ladderCard()
+                                ladderCard(Modifier.fillMaxSize())
                             }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 210.dp)
+                                    .then(
+                                        if (shortWorkbench) {
+                                            Modifier.height(48.dp)
+                                        } else {
+                                            Modifier.weight(0.28f).heightIn(max = builderCap)
+                                        }
+                                    )
                                     .verticalScroll(rememberScrollState())
                             ) {
                                 builderCard()
                             }
-                            ioDeck()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (shortWorkbench) {
+                                            Modifier.height(72.dp)
+                                        } else {
+                                            Modifier.weight(0.8f).heightIn(min = 48.dp, max = 240.dp)
+                                        }
+                                    )
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                ioDeck()
+                            }
                         }
                     }
                 }

@@ -1,6 +1,10 @@
 package com.logicalladder
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.logicalladder.data.curriculum.CertMcqItem
@@ -20,6 +25,7 @@ import com.logicalladder.ui.screens.CertificationExamScreen
 import com.logicalladder.ui.screens.LessonScreen
 import com.logicalladder.ui.screens.PathwayScreen
 import com.logicalladder.ui.screens.SandboxScreen
+import com.logicalladder.ui.screens.TroubleshootingScreen
 import com.logicalladder.ui.theme.LogicalTheme
 import com.logicalladder.ui.viewmodel.CertificationViewModel
 import com.logicalladder.ui.viewmodel.LessonViewModel
@@ -29,6 +35,7 @@ import com.logicalladder.ui.viewmodel.SandboxInputType
 import com.logicalladder.ui.viewmodel.SandboxOutputType
 import com.logicalladder.ui.viewmodel.SandboxTagKind
 import com.logicalladder.ui.viewmodel.SandboxViewModel
+import com.logicalladder.ui.viewmodel.TroubleshootingViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -316,5 +323,53 @@ class UserFlowUiTest {
         assertTrue(live.nodeProgress["node_1_1"]?.isCompleted == true)
         assertTrue(live.nodeProgress["node_1_2"]?.isUnlocked == true)
         assertTrue(live.userStats.completedLessonsCount >= 1)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h640dp-mdpi")
+    fun compactSandbox_keepsLadderAndIoOnScreenWhileScanning() {
+        val sandboxVm = SandboxViewModel()
+        assertTrue(sandboxVm.uiState.value.isScanning)
+        sandboxVm.addTag("Scan_Gate", SandboxTagKind.SELECTOR)
+        assertTrue(sandboxVm.uiState.value.tags.any { it.name == "Scan_Gate" })
+        assertTrue(sandboxVm.uiState.value.isScanning)
+        sandboxVm.toggleScanning()
+
+        composeRule.setContent {
+            LogicalTheme {
+                Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                    SandboxScreen(viewModel = sandboxVm)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("sandbox_save_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("sandbox_add_tag_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("sandbox_more_actions_button").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("sandbox_saved_button").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("ladder_rung_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("reset_plc_button").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("sandbox_more_actions_button").performClick()
+        composeRule.onNodeWithTag("sandbox_saved_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("sandbox_xref_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("sandbox_export_json_button").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h640dp-mdpi")
+    fun troubleshootingLab_keepsLadderAndVerifyOnScreen() {
+        val troubleshootingVm = TroubleshootingViewModel()
+        if (troubleshootingVm.uiState.value.isScanning) troubleshootingVm.toggleScanning()
+        composeRule.setContent {
+            LogicalTheme {
+                Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                    TroubleshootingScreen(viewModel = troubleshootingVm, onBack = {})
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("ladder_rung_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("troubleshooting_verify_button").assertIsDisplayed()
     }
 }

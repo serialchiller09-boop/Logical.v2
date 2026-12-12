@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -222,12 +223,19 @@ fun TroubleshootingScreen(
     val solvedCount = state.solvedChallengeIds.size
     val totalCount = state.challenges.size
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
             .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+    val shortLab = maxHeight < 760.dp
+    val ticketCap = if (shortLab) 88.dp else 188.dp
+    val repairCap = if (shortLab) 96.dp else 220.dp
+    val ladderMin = if (shortLab) 72.dp else 160.dp
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxSize()
     ) {
         // Header bar
         Row(
@@ -357,7 +365,8 @@ fun TroubleshootingScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 188.dp)
+                        .weight(0.4f)
+                        .heightIn(max = ticketCap)
                         .verticalScroll(rememberScrollState())
                 ) {
 
@@ -632,8 +641,9 @@ fun TroubleshootingScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .heightIn(min = 160.dp)
+                        .weight(1.2f)
+                        .then(if (shortLab) Modifier else Modifier.heightIn(min = ladderMin))
+                        .testTag("troubleshooting_ladder_slot")
                 ) {
                 LadderCanvasCard(
                     program = LadderProgram(
@@ -657,7 +667,8 @@ fun TroubleshootingScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 220.dp)
+                        .weight(0.45f)
+                        .heightIn(max = repairCap)
                         .verticalScroll(rememberScrollState())
                 ) {
 
@@ -751,6 +762,13 @@ fun TroubleshootingScreen(
                 }
 
                 // Field I/O testing deck
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.4f)
+                        .heightIn(max = if (shortLab) 120.dp else 280.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                 IoControlDeck(
                     controls = activeChallenge.ioControls,
                     inputStates = state.inputStates,
@@ -759,6 +777,7 @@ fun TroubleshootingScreen(
                     onPulseInput = viewModel::pulseIo,
                     onResetPlc = viewModel::resetSimulation
                 )
+                }
 
                 // Verify Fix primary action
                 Button(
@@ -1608,6 +1627,7 @@ fun TroubleshootingScreen(
                 }
             }
         )
+    }
     }
 }
 

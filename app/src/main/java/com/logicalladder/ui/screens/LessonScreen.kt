@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -752,10 +751,10 @@ private fun LessonCompletionView(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Shield, contentDescription = null, tint = IndustrialCyan)
+                    Icon(Icons.Filled.Quiz, contentDescription = null, tint = IndustrialCyan)
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Concepts armed in your Memory Shield",
+                        text = "Skills ready in Drills",
                         style = MaterialTheme.typography.bodyMedium,
                         color = OffWhiteText
                     )

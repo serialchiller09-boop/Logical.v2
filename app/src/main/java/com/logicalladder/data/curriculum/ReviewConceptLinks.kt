@@ -2,7 +2,7 @@ package com.logicalladder.data.curriculum
 
 /**
  * Maps exam topics and troubleshooting challenges onto curriculum concept IDs
- * so missed work can reopen the matching lesson or Memory Shield drill.
+ * so missed work can reopen the matching lesson or Drills session.
  */
 object ReviewConceptLinks {
 

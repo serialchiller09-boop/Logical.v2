@@ -2236,7 +2236,7 @@ private fun VerificationResultCard(
                     }
                 }
                 Text(
-                    text = "Drill in Memory Shield",
+                    text = "Open Drills",
                     style = MaterialTheme.typography.labelMedium,
                     color = IndustrialCyan,
                     modifier = Modifier

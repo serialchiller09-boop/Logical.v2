@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.logicalladder.data.curriculum.CurriculumCatalog
 import com.logicalladder.plc.MachineScenario
+import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.components.IoControlDeck
 import com.logicalladder.ui.components.LadderCanvasCard
 import com.logicalladder.ui.components.MachineVisualizerCard
@@ -77,11 +79,12 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.LessonViewModel
 
 private enum class BenchSubTab(val label: String, val tag: String) {
     CIRCUIT("Circuit", "bench_tab_circuit"),
-    SCAN_TIMER("Scan Timer", "bench_tab_scan")
+    SCAN_TIMER("Scan", "bench_tab_scan")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -105,284 +108,303 @@ fun TestBenchScreen(
         onDispose { viewModel.stopScanLoop() }
     }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 2.dp)
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("bench_back_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = OffWhiteText
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "PLC Test Bench",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = OffWhiteText,
-                    maxLines = 1
-                )
-                Text(
-                    text = state.template.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SteelMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        // Focused sub-tab switcher (moves Scan Timer off main Circuit view)
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = RecessedRail,
-            border = BorderStroke(1.dp, BorderSlate),
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(3.dp)
-            ) {
-                BenchSubTab.entries.forEach { tab ->
-                    val selected = activeTab == tab
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (selected) IndustrialCyanDim else RecessedRail,
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { activeTab = tab }
-                            .testTag(tab.tag)
-                    ) {
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = if (selected) IndustrialCyan else SteelMuted,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 7.dp)
-                        )
-                    }
-                }
-            }
-        }
+        val shortBench = WorkbenchDensity.isShort(maxHeight)
 
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxSize()
         ) {
-            if (activeTab == BenchSubTab.CIRCUIT) {
-                // Circuit template selector
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = WorkbenchDensity.PanelPaddingCompact,
+                        vertical = WorkbenchDensity.PanelHeaderGap
+                    )
+            ) {
+                IconButton(
+                    onClick = onBack,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                        .minimumInteractiveComponentSize()
+                        .testTag("bench_back_button")
                 ) {
-                    CurriculumCatalog.benchTemplates.forEach { tmpl ->
-                        val selected = tmpl.id == state.template.id
-                        FilterChip(
-                            selected = selected,
-                            onClick = { viewModel.loadBench(tmpl.id) },
-                            label = { Text(tmpl.title) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = IndustrialCyanDim,
-                                selectedLabelColor = IndustrialCyan,
-                                containerColor = GunmetalSurface,
-                                labelColor = SteelMuted
-                            )
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = OffWhiteText
+                    )
                 }
-
-                MachineVisualizerCard(
-                    snapshot = state.plcSnapshot,
-                    selectedScenario = selectedScenario,
-                    onSelectScenario = { selectedScenario = it }
+                Text(
+                    text = "Test Bench",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = OffWhiteText,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
                 )
+            }
 
-                LadderCanvasCard(
-                    program = state.template.program,
-                    snapshot = state.plcSnapshot,
-                    selectedRungIndex = selectedRungIndex,
-                    onSelectRung = { selectedRungIndex = it }
-                )
-
-                IoControlDeck(
-                    controls = state.template.ioControls,
-                    inputStates = state.inputStates,
-                    snapshot = state.plcSnapshot,
-                    onSetInput = { tag, value -> viewModel.setIoState(tag, value, isBench = true) },
-                    onPulseInput = { tag, active -> viewModel.pulseIo(tag, active, isBench = true) },
-                    onResetPlc = { viewModel.resetActivePlc(isBench = true) }
-                )
-
-                val analogEntries = state.plcSnapshot.analogTags.toSortedMap()
-                val intEntries = state.plcSnapshot.intTags.toSortedMap()
-                if (analogEntries.isNotEmpty() || intEntries.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = GunmetalSurface,
-                        border = BorderStroke(1.dp, BorderSlate),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(10.dp)
+            Surface(
+                shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+                color = RecessedRail,
+                border = BorderStroke(1.dp, BorderSlate),
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = WorkbenchDensity.PanelPadding,
+                        vertical = WorkbenchDensity.PanelHeaderGap
+                    )
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                    modifier = Modifier.padding(2.dp)
+                ) {
+                    BenchSubTab.entries.forEach { tab ->
+                        val selected = activeTab == tab
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) IndustrialCyanDim else RecessedRail,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { activeTab = tab }
+                                .testTag(tab.tag)
                         ) {
                             Text(
-                                text = "ANALOG & REGISTER MONITOR",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = PanelAmber
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) IndustrialCyan else SteelMuted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 5.dp)
                             )
-                            analogEntries.forEach { (tag, pct) ->
-                                Column {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = tag,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = OffWhiteText
-                                        )
-                                        Text(
-                                            text = "$pct%",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = IndustrialCyan
-                                        )
-                                    }
-                                    Slider(
-                                        value = pct.toFloat(),
-                                        onValueChange = { viewModel.setBenchAnalogTag(tag, it.toInt()) },
-                                        valueRange = 0f..100f,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = IndustrialCyan,
-                                            activeTrackColor = IndustrialCyan,
-                                            inactiveTrackColor = RecessedRail
-                                        ),
-                                        modifier = Modifier.testTag("bench_analog_slider_$tag")
-                                    )
-                                }
-                            }
-                            if (intEntries.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    intEntries.forEach { (tag, value) ->
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = RecessedRail,
-                                            border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.5f))
+                        }
+                    }
+                }
+            }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = WorkbenchDensity.PanelPadding,
+                        vertical = WorkbenchDensity.PanelHeaderGap
+                    )
+            ) {
+                if (activeTab == BenchSubTab.CIRCUIT) {
+                    Text(
+                        text = state.template.title,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = OffWhiteText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    ExpandableDetailsBlock(
+                        fullText = state.template.subtitle,
+                        collapsedLabel = "Details",
+                        expandedLabel = "Hide Details"
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        CurriculumCatalog.benchTemplates.forEach { tmpl ->
+                            val selected = tmpl.id == state.template.id
+                            FilterChip(
+                                selected = selected,
+                                onClick = { viewModel.loadBench(tmpl.id) },
+                                label = { Text(tmpl.title) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IndustrialCyanDim,
+                                    selectedLabelColor = IndustrialCyan,
+                                    containerColor = GunmetalSurface,
+                                    labelColor = SteelMuted
+                                )
+                            )
+                        }
+                    }
+
+                    MachineVisualizerCard(
+                        snapshot = state.plcSnapshot,
+                        selectedScenario = selectedScenario,
+                        onSelectScenario = { selectedScenario = it },
+                        compactMode = shortBench
+                    )
+
+                    LadderCanvasCard(
+                        program = state.template.program,
+                        snapshot = state.plcSnapshot,
+                        selectedRungIndex = selectedRungIndex,
+                        onSelectRung = { selectedRungIndex = it },
+                        compact = true
+                    )
+
+                    IoControlDeck(
+                        controls = state.template.ioControls,
+                        inputStates = state.inputStates,
+                        snapshot = state.plcSnapshot,
+                        onSetInput = { tag, value -> viewModel.setIoState(tag, value, isBench = true) },
+                        onPulseInput = { tag, active -> viewModel.pulseIo(tag, active, isBench = true) },
+                        onResetPlc = { viewModel.resetActivePlc(isBench = true) }
+                    )
+
+                    val analogEntries = state.plcSnapshot.analogTags.toSortedMap()
+                    val intEntries = state.plcSnapshot.intTags.toSortedMap()
+                    if (analogEntries.isNotEmpty() || intEntries.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+                            color = GunmetalSurface,
+                            border = BorderStroke(1.dp, BorderSlate),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                                modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
+                            ) {
+                                Text(
+                                    text = "Analog & registers",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = PanelAmber
+                                )
+                                analogEntries.forEach { (tag, pct) ->
+                                    Column {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "$tag = $value",
+                                                text = tag,
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = IndustrialCyan,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                color = OffWhiteText
                                             )
+                                            Text(
+                                                text = "$pct%",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = IndustrialCyan
+                                            )
+                                        }
+                                        Slider(
+                                            value = pct.toFloat(),
+                                            onValueChange = { viewModel.setBenchAnalogTag(tag, it.toInt()) },
+                                            valueRange = 0f..100f,
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = IndustrialCyan,
+                                                activeTrackColor = IndustrialCyan,
+                                                inactiveTrackColor = RecessedRail
+                                            ),
+                                            modifier = Modifier.testTag("bench_analog_slider_$tag")
+                                        )
+                                    }
+                                }
+                                if (intEntries.isNotEmpty()) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                                        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap)
+                                    ) {
+                                        intEntries.forEach { (tag, value) ->
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = RecessedRail,
+                                                border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.5f))
+                                            ) {
+                                                Text(
+                                                    text = "$tag = $value",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = IndustrialCyan,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
-            } else {
-                // Dedicated Scan Timer & Step Tab
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                ) {
-                    Button(
-                        onClick = viewModel::toggleBenchScanning,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.isScanning) LogixGreenDim else PanelAmberDim,
-                            contentColor = if (state.isScanning) LogixGreen else PanelAmber
-                        ),
-                        shape = RoundedCornerShape(12.dp),
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .minimumInteractiveComponentSize()
-                            .testTag("bench_run_pause_button")
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
                     ) {
-                        Icon(
-                            imageVector = if (state.isScanning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (state.isScanning) "Pause Scan" else "Run Scan"
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (state.isScanning) "RUN MODE" else "PROGRAM (PAUSED)",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Button(
+                            onClick = viewModel::toggleBenchScanning,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (state.isScanning) LogixGreenDim else PanelAmberDim,
+                                contentColor = if (state.isScanning) LogixGreen else PanelAmber
+                            ),
+                            shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .minimumInteractiveComponentSize()
+                                .testTag("bench_run_pause_button")
+                        ) {
+                            Icon(
+                                imageVector = if (state.isScanning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (state.isScanning) "Pause Scan" else "Run Scan"
+                            )
+                            Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
+                            Text(
+                                text = if (state.isScanning) "Running" else "Paused",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = viewModel::stepSingleBenchScan,
+                            enabled = !state.isScanning,
+                            shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .minimumInteractiveComponentSize()
+                                .testTag("bench_step_scan_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipNext,
+                                contentDescription = "Step 1 Scan",
+                                tint = if (!state.isScanning) IndustrialCyan else SteelMuted
+                            )
+                            Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
+                            Text(
+                                text = "+1",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (!state.isScanning) IndustrialCyan else SteelMuted,
+                                maxLines = 1
+                            )
+                        }
                     }
 
-                    OutlinedButton(
-                        onClick = viewModel::stepSingleBenchScan,
-                        enabled = !state.isScanning,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .minimumInteractiveComponentSize()
-                            .testTag("bench_step_scan_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SkipNext,
-                            contentDescription = "Step 1 Scan",
-                            tint = if (!state.isScanning) IndustrialCyan else SteelMuted
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "+1 Scan",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (!state.isScanning) IndustrialCyan else SteelMuted,
-                            maxLines = 1
-                        )
-                    }
+                    ScanDiagnosticsPanel(
+                        rungs = state.template.program.rungs,
+                        selectedRungIndex = selectedRungIndex,
+                        snapshot = state.plcSnapshot,
+                        isScanning = state.isScanning,
+                        onSelectRung = { selectedRungIndex = it }
+                    )
                 }
 
-                ScanDiagnosticsPanel(
-                    rungs = state.template.program.rungs,
-                    selectedRungIndex = selectedRungIndex,
-                    snapshot = state.plcSnapshot,
-                    isScanning = state.isScanning,
-                    onSelectRung = { selectedRungIndex = it }
-                )
+                Spacer(modifier = Modifier.height(WorkbenchDensity.PanelPadding))
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

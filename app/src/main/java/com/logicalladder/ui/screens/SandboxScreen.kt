@@ -288,7 +288,7 @@ fun SandboxScreen(
     var editingNodeTarget by remember { mutableStateOf<Pair<Int, LadderNode>?>(null) }
     var selectedPatternCategory by remember { mutableStateOf(PatternCategory.ALL) }
     var showPatternsPanel by remember { mutableStateOf(false) }
-    var isMachineCompact by remember { mutableStateOf(false) }
+    var isMachineCompact by remember { mutableStateOf(true) }
     var editingCommentRungIdx by remember { mutableStateOf<Int?>(null) }
     var activeSubTab by remember { mutableStateOf(SandboxSubTab.BUILD) }
     var selectedMachineScenario by remember { mutableStateOf(MachineScenario.AUTO) }
@@ -381,18 +381,21 @@ fun SandboxScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (pinWorkbench) Modifier else Modifier.verticalScroll(pageScroll))
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(
+                    horizontal = WorkbenchDensity.PanelPadding,
+                    vertical = WorkbenchDensity.PanelPaddingCompact
+                )
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                 modifier = Modifier
                     .widthIn(max = maxContentWidth)
                     .fillMaxWidth()
                     .then(if (pinWorkbench) Modifier.weight(1f) else Modifier)
             ) {
-            // Compact Header
+            // Compact Header — title + toggles only (no stacked subtitle)
             Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -401,8 +404,8 @@ fun SandboxScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "I/O Sandbox",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        text = "Sandbox",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = OffWhiteText,
                         modifier = Modifier.weight(1f)
                     )
@@ -644,16 +647,16 @@ fun SandboxScreen(
                     )
                 }
 
-                // Compact Sub-tab Switcher (Build | Watch & I/O | Scan Timer)
+                // Thin sub-tab switcher (Build | Watch | Trend | Scan)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                     color = RecessedRail,
                     border = BorderStroke(1.dp, BorderSlate),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                        modifier = Modifier.padding(2.dp)
                     ) {
                         SandboxSubTab.entries.forEach { tab ->
                             val selected = activeSubTab == tab
@@ -690,7 +693,7 @@ fun SandboxScreen(
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp)
+                                    modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
                                 )
                             }
                         }
@@ -881,7 +884,7 @@ fun SandboxScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "FORCES (${state.forcedTags.size}) ACTIVE",
+                                            text = "Forces (${state.forcedTags.size})",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = PanelAmber,
                                             maxLines = 1,
@@ -935,6 +938,7 @@ fun SandboxScreen(
                             highlightedRungIndex = state.highlightedRungIndex,
                             isDropTargetActive = isOverDropZone,
                             validationIssues = state.validationIssues,
+                            compact = shortWorkbench || state.ultraCompactMode,
                             modifier = extraModifier.onGloballyPositioned { coords ->
                                 dropZoneBounds = coords.boundsInRoot()
                             }
@@ -1110,7 +1114,7 @@ fun SandboxScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "DEFINED TAGS (${state.tags.size})",
+                                    text = "Tags (${state.tags.size})",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = IndustrialCyan
                                 )
@@ -1225,7 +1229,7 @@ fun SandboxScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (state.isScanning) "RUN MODE" else "PROGRAM (EDIT)",
+                                text = if (state.isScanning) "Running" else "Paused",
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1248,7 +1252,7 @@ fun SandboxScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "+1 Scan",
+                                text = "+1",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (!state.isScanning) IndustrialCyan else SteelMuted,
                                 maxLines = 1
@@ -1559,9 +1563,9 @@ private fun GuidedMissionBanner(
                     )
                     Text(
                         text = if (activeEval != null) {
-                            "${activeEval.mission.title} (${activeEval.earnedXpPossible}/${activeEval.totalXpPossible} XP)"
+                            "${activeEval.mission.title} · ${activeEval.earnedXpPossible}/${activeEval.totalXpPossible} XP"
                         } else {
-                            "Guided Challenges (+XP) • Tap to pick"
+                            "Challenges"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = if (isComplete) LogixGreen else OffWhiteText,
@@ -1814,11 +1818,11 @@ private fun RungBuilderCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "RUNG BUILDER",
+                    text = "Builder",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = LogixGreen,
                     maxLines = 1,
-                    modifier = Modifier.padding(end = 6.dp)
+                    modifier = Modifier.padding(end = WorkbenchDensity.PanelHeaderGap)
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),

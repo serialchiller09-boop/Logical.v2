@@ -89,11 +89,15 @@ fun PatternLibraryPanel(
     ) {
         Column(modifier = Modifier.padding(WorkbenchDensity.PanelPadding)) {
             WorkbenchPanelHeader(
-                title = "Patterns",
-                meta = "Long-press to drag onto ladder"
+                title = "Patterns"
+            )
+            ExpandableDetailsBlock(
+                fullText = "Long-press a pattern, then drag it onto the ladder to insert.",
+                collapsedLabel = "Details",
+                expandedLabel = "Hide Details"
             )
 
-            Spacer(modifier = Modifier.height(WorkbenchDensity.PanelContentGap))
+            Spacer(modifier = Modifier.height(WorkbenchDensity.PanelHeaderGap))
 
             // Category filter strip
             Row(

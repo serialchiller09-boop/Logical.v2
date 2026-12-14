@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.logicalladder.data.repository.SavedProgramSummary
+import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.theme.BorderSlate
 import com.logicalladder.ui.theme.ElevatedCard
 import com.logicalladder.ui.theme.FaultRed
@@ -225,26 +226,29 @@ fun SavedProgramsSheet(
         containerColor = GunmetalSurface
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text(
-                        text = "Saved Circuits (${savedPrograms.size})",
-                        style = MaterialTheme.typography.headlineSmall,
+                        text = "Saved (${savedPrograms.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = OffWhiteText
                     )
-                    Text(
-                        text = "Stored locally on device — export or import .json circuits",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SteelMuted
+                    ExpandableDetailsBlock(
+                        fullText = "Stored on this device. Export or import JSON circuits from here.",
+                        collapsedLabel = "Details",
+                        expandedLabel = "Hide Details"
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))

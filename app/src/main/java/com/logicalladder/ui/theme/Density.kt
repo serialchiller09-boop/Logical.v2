@@ -22,10 +22,10 @@ object WorkbenchDensity {
     val PanelCorner: Dp = 12.dp
     val PanelCornerCompact: Dp = 10.dp
 
-    val CompactMachineCap: Dp = 72.dp
-    val ComfortableMachineCap: Dp = 148.dp
-    val CompactBuilderCap: Dp = 96.dp
-    val ComfortableBuilderCap: Dp = 210.dp
+    val CompactMachineCap: Dp = 64.dp
+    val ComfortableMachineCap: Dp = 132.dp
+    val CompactBuilderCap: Dp = 84.dp
+    val ComfortableBuilderCap: Dp = 188.dp
     val CompactLadderMin: Dp = 88.dp
     val ComfortableLadderMin: Dp = 160.dp
     val CompactTicketCap: Dp = 72.dp

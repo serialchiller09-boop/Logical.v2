@@ -87,6 +87,7 @@ internal object CurriculumPathwaysPart2 {
                             id = "4_1_q1",
                             title = "Timing Bit Behavior",
                             question = "Once Startup_Tmr reaches PRE = 2000ms while Start_Switch stays ON, which bits are 1 (True)?",
+                            ladderSnippet = "──] [ Start_Switch ──[TON Startup_Tmr PRE=2000]──",
                             options = listOf(
                                 ".EN = 1, .TT = 0, .DN = 1",
                                 ".EN = 1, .TT = 1, .DN = 1",
@@ -147,6 +148,7 @@ internal object CurriculumPathwaysPart2 {
                             id = "4_2_q1",
                             title = "TOF Accumulator Timing",
                             question = "When does a TOF timer's ACC value actually increment toward PRE?",
+                            ladderSnippet = "──]/[ Run_Cmd ──[TOF Cool_Tmr PRE=…]──",
                             options = listOf(
                                 "While the rung-in condition is FALSE (after having been true)",
                                 "While the rung-in condition is TRUE",
@@ -216,6 +218,7 @@ internal object CurriculumPathwaysPart2 {
                             id = "4_3_q1",
                             title = "Flasher Duty Cycle",
                             question = "In the 3-rung flasher, which timer controls how long Alarm_Beacon stays LIT?",
+                            ladderSnippet = "R0: ──]/[ Tmr_On.DN ──[TON Tmr_On …]──\nR1: ──] [ Tmr_On.DN ──[TON Tmr_Off …]──\nR2: ──] [ Tmr_On.DN ──( ) Alarm_Beacon──",
                             options = listOf(
                                 "Tmr_Off — because Alarm_Beacon is on while Tmr_On.DN is 1 and Tmr_Off is timing",
                                 "Tmr_On — because its name contains On",
@@ -285,6 +288,7 @@ internal object CurriculumPathwaysPart2 {
                             id = "5_1_q1",
                             title = "Blocked Photo-Eye",
                             question = "Suppose a box stops in front of Case_PE and stays there for 100 PLC scans. How much does Case_Cnt.ACC increase?",
+                            ladderSnippet = "──] [ Case_PE ──[CTU Box_Ctr]──",
                             options = listOf(
                                 "+1 total (only on the initial false-to-true transition)",
                                 "+100 (once per scan)",
@@ -352,6 +356,7 @@ internal object CurriculumPathwaysPart2 {
                             id = "5_2_q1",
                             title = "Resetting While Counting",
                             question = "If Batch_Reset_PB is held ON continuously, what happens when Bottle_Sensor pulses?",
+                            ladderSnippet = "──] [ Batch_Reset_PB ──(RES) Bottle_Ctr──\n──] [ Bottle_Sensor ──[CTU Bottle_Ctr]──",
                             options = listOf(
                                 "Rung 2 RES zeroes Bottle_Cnt on every scan, preventing Batch_Done from staying on",
                                 "RES only runs once per button press",
@@ -429,6 +434,7 @@ internal object CurriculumPathwaysPart2 {
                             id = "5_3_q1",
                             title = "Capstone Scan Diagnostic",
                             question = "Why does Mixer_Run stop automatically after 1.5 seconds without touching Stop_NC?",
+                            ladderSnippet = "──] [ Start_Mix ──[TON Mix_Tmr PRE=1500]──( ) Mixer_Run──\n──] [ Mix_Tmr.DN ── … stops Mixer_Run",
                             options = listOf(
                                 "Mix_Tmr.DN becomes 1, making XIO(Mix_Tmr.DN) on Rung 0 false and breaking the seal-in",
                                 "TON automatically shuts down the PLC after PRE is reached",

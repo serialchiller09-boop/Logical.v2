@@ -1017,7 +1017,7 @@ class SandboxViewModel(
                 activeMissionId = null,
                 missionEvaluation = null,
                 recentXpBanner = null,
-                statusMessage = "Loaded Knowledge Bank template: ${template.title}"
+                statusMessage = "Loaded Catalog template: ${template.title}"
             )
         }
         rebuildEngine(preserveInputs = false)

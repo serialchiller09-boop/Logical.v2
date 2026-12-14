@@ -188,6 +188,7 @@ internal object CurriculumPathwaysPart1 {
                             id = "1_3_q1",
                             title = "Fail-Safe Hardware Wiring",
                             question = "A physical Stop pushbutton is wired Normally Closed (24V = tag is 1 at rest, 0 when pressed or wire breaks). Which instruction allows the motor to run at rest and stop safely if a wire breaks?",
+                            ladderSnippet = "──] [ Stop_PB(NC) ────────( ) Motor_Run ──",
                             options = listOf(
                                 "XIC (] [) — true while healthy 24V (1) is present",
                                 "XIO (]/[) — true while 0V is present",
@@ -257,6 +258,7 @@ internal object CurriculumPathwaysPart1 {
                             id = "2_1_q1",
                             title = "Diagnosing a Dead Coil",
                             question = "In the rung above, EStop_OK is green, Jam_Sensor is NOT green, and TwoHand_PB is green. Why is Press_Solenoid off?",
+                            ladderSnippet = "──] [ EStop_OK ──]/[ Jam_Sensor ──] [ TwoHand_PB ──( ) Press_Solenoid──",
                             options = listOf(
                                 "Jam_Sensor tag is 1, making XIO(Jam_Sensor) false and breaking the series path",
                                 "TwoHand_PB must come before Jam_Sensor",
@@ -322,6 +324,7 @@ internal object CurriculumPathwaysPart1 {
                             id = "2_2_q1",
                             title = "Branch Continuity",
                             question = "If Master_Enable is 0, Local_Jog is 1, and Remote_HMI_Jog is 1, will Jog_Motor turn on?",
+                            ladderSnippet = "──] [ Master_Enable ─┬─] [ Local_Jog ───────┬──( ) Jog_Motor──\n                    └─] [ Remote_HMI_Jog ──┘",
                             options = listOf(
                                 "No — Master_Enable is in series before the branch and blocks power",
                                 "Yes — two true branches override Master_Enable",
@@ -386,6 +389,7 @@ internal object CurriculumPathwaysPart1 {
                             id = "2_3_q1",
                             title = "Power Loss Safety",
                             question = "Why do industrial machines often prefer an OTE seal-in circuit over an OTL latch for dangerous motors?",
+                            ladderSnippet = "──] [ Start_PB ─┬─] [ Motor_Run ──┐\n               │                 ├─]/[ Stop_PB ──( ) Motor_Run──\n               └─────────────────┘",
                             options = listOf(
                                 "Because OTE resets on PLC power-up/stop, preventing unexpected restart",
                                 "Because OTE uses half as much PLC scan memory",
@@ -456,6 +460,7 @@ internal object CurriculumPathwaysPart1 {
                             id = "3_1_q1",
                             title = "OTL False-Rung Behavior",
                             question = "When Latch_PB returns to 0 on the rung with OTL(Cycle_Active), what does OTL write to Cycle_Active?",
+                            ladderSnippet = "──] [ Latch_PB ────────(L) Cycle_Active ──",
                             options = listOf(
                                 "Nothing — OTL leaves the tag untouched when the rung is false",
                                 "0 — OTL acts just like OTE",
@@ -517,6 +522,7 @@ internal object CurriculumPathwaysPart1 {
                             id = "3_2_q1",
                             title = "Duplicate Destructive Bits",
                             question = "Why is placing TWO OTE coils for the same tag (Valve_Open) on Rung 0 and Rung 1 considered bad practice?",
+                            ladderSnippet = "R0: ──] [ Cond_A ──( ) Valve_Open\nR1: ──] [ Cond_B ──( ) Valve_Open",
                             options = listOf(
                                 "Rung 1 unconditionally overwrites Rung 0 on every scan, even when Rung 1 is false",
                                 "Studio 5000 refuses to compile two OTEs",
@@ -581,6 +587,7 @@ internal object CurriculumPathwaysPart1 {
                             id = "3_3_q1",
                             title = "Interlocked Reset Logic",
                             question = "What happens if Pressure_High is stuck ON (1) and the operator presses Ack_Reset_PB?",
+                            ladderSnippet = "R0: ──] [ Pressure_High ──(L) Fault_Latched\nR1: ──] [ Ack_Reset_PB ──]/[ Pressure_High ──(U) Fault_Latched",
                             options = listOf(
                                 "Fault_Latched remains 1 because XIO(Pressure_High) blocks the reset rung",
                                 "Fault_Latched turns 0 immediately",

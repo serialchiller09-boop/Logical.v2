@@ -84,6 +84,7 @@ internal object CurriculumPathwaysPart3 {
                             id = "6_1_q1",
                             title = "Threshold Boundary Check",
                             question = "When AO_Pot_1 reads exactly 75%, which relational instruction passes rung continuity?",
+                            ladderSnippet = "──[EQU AO_Pot_1 75]── / ──[GRT AO_Pot_1 75]── / ──[LES AO_Pot_1 75]──",
                             options = listOf(
                                 "GRT(AO_Pot_1 > 74) passes while LES(AO_Pot_1 < 75) is false",
                                 "Both GRT(AO_Pot_1 > 74) and LES(AO_Pot_1 < 75) pass",
@@ -143,6 +144,7 @@ internal object CurriculumPathwaysPart3 {
                             id = "6_2_q1",
                             title = "Wrapped LIM Behavior",
                             question = "With LIM configured as Low = 80 and High = 20, when does the instruction pass power?",
+                            ladderSnippet = "──[LIM Low=80  Test  High=20]──  (circular window)",
                             options = listOf(
                                 "When the tested tag is <= 20 or >= 80",
                                 "Never, because Low is greater than High",
@@ -206,6 +208,7 @@ internal object CurriculumPathwaysPart3 {
                             id = "6_3_q1",
                             title = "When OSF Fires",
                             question = "When does an OSF instruction set its Output Bit (OB) to 1 for one scan?",
+                            ladderSnippet = "──[OSF Edge_Bit]──  pulse on 1 → 0",
                             options = listOf(
                                 "On a true-to-false (1 -> 0) transition of its rung-in condition",
                                 "Continuously while the rung-in condition stays false",
@@ -287,6 +290,7 @@ internal object CurriculumPathwaysPart3 {
                             id = "7_1_q1",
                             title = "Scan Order in Math Chains",
                             question = "If Rung 1 compares Scaled_RPM > 1000 and Rung 0 multiplies AO_Pot_1 x 20 into Scaled_RPM, when does Rung 1 see the updated value?",
+                            ladderSnippet = "R0: ──[MUL AO_Pot_1 * 20 -> Scaled_RPM]──\nR1: ──[GRT Scaled_RPM > 1000]──( ) Overspd──",
                             options = listOf(
                                 "On the exact same scan, because Rung 0 executes before Rung 1",
                                 "Only after toggling Drive_Enable off and on",
@@ -356,6 +360,7 @@ internal object CurriculumPathwaysPart3 {
                             id = "7_2_q1",
                             title = "SQO Bit Mask Purpose",
                             question = "What does the Mask word (e.g., 0x0F) do inside an SQO instruction?",
+                            ladderSnippet = "──[SQO Mask=0x0F  Dest=Out_Word]──",
                             options = listOf(
                                 "Performs a bitwise AND so only enabled output bits reach the destination word",
                                 "Sets how many milliseconds each step stays energized",
@@ -424,6 +429,7 @@ internal object CurriculumPathwaysPart3 {
                             id = "7_3_q1",
                             title = "FIFO Empty Flag",
                             question = "When the last item is unloaded from Part_Queue via FFU, which control bit turns TRUE (1)?",
+                            ladderSnippet = "──[FFU Part_Queue -> Out]──  .EM = empty",
                             options = listOf(
                                 "Part_Queue.EM (Empty)",
                                 "Part_Queue.DN (Done / Full)",
@@ -516,6 +522,7 @@ internal object CurriculumPathwaysPart3 {
                             id = "8_1_q1",
                             title = "Unscanned Subroutine Coils",
                             question = "If Sub_Permit was turned ON inside SafetyCheck via OTE, and then Enable_Sub drops to 0 so MainRoutine stops calling JSR(SafetyCheck), what happens to Sub_Permit?",
+                            ladderSnippet = "Main: ──] [ Enable_Sub ──[JSR SafetyCheck]──\nSub:  ──( ) Sub_Permit──",
                             options = listOf(
                                 "Sub_Permit stays ON (retains its last state) because the subroutine is no longer scanned",
                                 "The PLC immediately clears Sub_Permit to 0",
@@ -590,6 +597,7 @@ internal object CurriculumPathwaysPart3 {
                             id = "8_2_q1",
                             title = "Integral Windup Mitigation",
                             question = "Why is anti-windup integral clamping critical on a 0–100% fill valve PID loop?",
+                            ladderSnippet = "SP − PV = Error → [PID] → CV (0–100%)  clamp",
                             options = listOf(
                                 "It prevents integral buildup when the valve is already pegged at 100%, avoiding huge overshoot",
                                 "It disables proportional gain below 50% level",

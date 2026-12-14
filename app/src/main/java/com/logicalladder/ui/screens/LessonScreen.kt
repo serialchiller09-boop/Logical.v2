@@ -62,6 +62,9 @@ import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.components.IoControlDeck
 import com.logicalladder.ui.components.LadderCanvasCard
 import com.logicalladder.ui.components.MachineVisualizerCard
+import com.logicalladder.ui.components.RecallQuizFeedbackCard
+import com.logicalladder.ui.components.RecallQuizOptionList
+import com.logicalladder.ui.components.RecallQuizVisualPrompt
 import com.logicalladder.ui.components.ScannableBulletList
 import com.logicalladder.ui.components.VisualCueStrip
 import com.logicalladder.ui.components.extractBulletPoints
@@ -586,108 +589,34 @@ private fun RecallQuizView(
     isSubmitted: Boolean,
     onSelectOption: (Int) -> Unit
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = Icons.Filled.Quiz,
-            contentDescription = "Active Recall",
-            tint = IndustrialCyan,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = step.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = IndustrialCyan
-        )
-    }
-
-    Text(
-        text = step.question,
-        style = MaterialTheme.typography.titleLarge,
-        color = OffWhiteText
+    RecallQuizVisualPrompt(
+        step = step,
+        mnemonicTag = "quiz_skill_mnemonic",
+        visualTag = "quiz_visual_cue",
+        detailsTag = "quiz_question_details"
     )
 
-    step.ladderSnippet?.let { snippet ->
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = GunmetalSurface,
-            border = BorderStroke(1.dp, BorderSlate),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = snippet,
-                style = MaterialTheme.typography.labelLarge,
-                color = LogixGreen,
-                modifier = Modifier.padding(14.dp)
-            )
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        step.options.forEachIndexed { index, option ->
-            val isSelected = selectedOption == index
-            val isCorrectOption = index == step.correctIndex
-            val bg = when {
-                isSubmitted && isCorrectOption -> LogixGreenDim
-                isSubmitted && isSelected && !isCorrectOption -> FaultRedDim
-                isSelected -> IndustrialCyanDim
-                else -> ElevatedCard
-            }
-            val border = when {
-                isSubmitted && isCorrectOption -> LogixGreen
-                isSubmitted && isSelected && !isCorrectOption -> FaultRed
-                isSelected -> IndustrialCyan
-                else -> BorderSlate
-            }
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = bg,
-                border = BorderStroke(1.5.dp, border),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = !isSubmitted) { onSelectOption(index) }
-                    .testTag("quiz_option_$index")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Text(
-                        text = option,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = OffWhiteText,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-    }
+    RecallQuizOptionList(
+        options = step.options,
+        selectedOption = selectedOption,
+        correctIndex = step.correctIndex,
+        isSubmitted = isSubmitted,
+        onSelectOption = onSelectOption,
+        optionTestTagPrefix = "quiz_option_"
+    )
 
     AnimatedVisibility(visible = isSubmitted) {
         val wasRight = selectedOption == step.correctIndex
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (wasRight) LogixGreenDim else FaultRedDim,
-            border = BorderStroke(1.dp, if (wasRight) LogixGreen else FaultRed),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = if (wasRight) "Correct Scan Logic" else "Review Scan Behavior",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (wasRight) LogixGreen else FaultRed
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = step.explanation,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = OffWhiteText
-                )
-            }
-        }
+        val correctText = step.options.getOrNull(step.correctIndex).orEmpty()
+        RecallQuizFeedbackCard(
+            wasCorrect = wasRight,
+            correctAnswerText = correctText,
+            explanation = step.explanation,
+            feedbackTag = "quiz_answer_feedback",
+            headingTag = "quiz_feedback_heading",
+            correctAnswerTag = "quiz_feedback_correct_answer",
+            explanationTag = "quiz_feedback_explanation"
+        )
     }
 }
 

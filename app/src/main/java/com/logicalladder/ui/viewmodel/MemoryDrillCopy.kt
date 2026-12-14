@@ -18,7 +18,8 @@ object MemoryDrillCopy {
     const val FINISH_CTA = "Finish"
     const val INTRO_TITLE = "Quick review"
     const val SCREEN_TITLE = "Drills"
-    const val PROMPT_HINT = "Select the best answer, then check."
+    /** Kept for callers; visual sessions hide this behind the ladder cue. */
+    const val PROMPT_HINT = "Pick an answer from the options."
     const val SKILLS_SECTION_TITLE = "Skills you're reviewing"
     const val STATUS_DUE = "Due"
     const val STATUS_NEEDS_PRACTICE = "Needs practice"

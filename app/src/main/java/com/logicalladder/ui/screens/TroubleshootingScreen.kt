@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -124,6 +123,7 @@ import com.logicalladder.plc.TofNode
 import com.logicalladder.plc.TonNode
 import com.logicalladder.plc.XicNode
 import com.logicalladder.plc.XioNode
+import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.components.IoControlDeck
 import com.logicalladder.ui.components.LadderCanvasCard
 import com.logicalladder.ui.components.MachineVisualizerCard
@@ -149,8 +149,8 @@ import com.logicalladder.ui.viewmodel.RepairOutputType
 import com.logicalladder.ui.viewmodel.TroubleshootingViewModel
 
 private enum class TroubleshootingSubTab(val label: String, val tag: String) {
-    FIX_CIRCUIT("Fix Circuit", "troubleshooting_tab_fix"),
-    SCAN_TIMER("Scan Timer", "troubleshooting_tab_scan")
+    FIX_CIRCUIT("Fix", "troubleshooting_tab_fix"),
+    SCAN_TIMER("Scan", "troubleshooting_tab_scan")
 }
 
 private fun defaultScenarioForChallenge(challengeId: String): MachineScenario = when (challengeId) {
@@ -238,13 +238,16 @@ fun TroubleshootingScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxSize()
     ) {
-        // Header bar
+        // Slim header — no stacked subtitle chrome
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(
+                    horizontal = WorkbenchDensity.PanelPaddingCompact,
+                    vertical = WorkbenchDensity.PanelHeaderGap
+                )
         ) {
             IconButton(
                 onClick = onBack,
@@ -258,24 +261,16 @@ fun TroubleshootingScreen(
                     tint = OffWhiteText
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Fault-Finding Lab",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = OffWhiteText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${activeChallenge.category} • +${activeChallenge.xpReward} XP",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SteelMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = "Fault Lab",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = OffWhiteText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                 color = if (solvedCount == totalCount) LogixGreenDim else IndustrialCyanDim,
                 border = BorderStroke(
                     1.dp,
@@ -283,10 +278,10 @@ fun TroubleshootingScreen(
                 )
             ) {
                 Text(
-                    text = "$solvedCount/$totalCount Solved",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "$solvedCount/$totalCount",
+                    style = MaterialTheme.typography.labelSmall,
                     color = if (solvedCount == totalCount) LogixGreen else IndustrialCyan,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
             IconButton(
@@ -303,40 +298,43 @@ fun TroubleshootingScreen(
             }
         }
 
-        // Focused sub-tab switcher (separates Scan Timer from Fault Repair)
+        // Thin Fix / Scan switcher
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
             color = RecessedRail,
             border = BorderStroke(1.dp, BorderSlate),
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .padding(
+                    horizontal = WorkbenchDensity.PanelPadding,
+                    vertical = WorkbenchDensity.PanelHeaderGap
+                )
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                modifier = Modifier.padding(2.dp)
             ) {
                 TroubleshootingSubTab.entries.forEach { tab ->
                     val selected = activeSubTab == tab
                     Surface(
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = if (selected) IndustrialCyanDim else RecessedRail,
                         modifier = Modifier
                             .weight(1f)
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { activeSubTab = tab }
                             .testTag(tab.tag)
                     ) {
                         Text(
                             text = tab.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = if (selected) IndustrialCyan else SteelMuted,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 10.dp)
+                            modifier = Modifier.padding(vertical = 6.dp)
                         )
                     }
                 }
@@ -345,36 +343,38 @@ fun TroubleshootingScreen(
 
         val pinLab = activeSubTab == TroubleshootingSubTab.FIX_CIRCUIT
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .weight(1f)
                 .fillMaxWidth()
                 .then(if (pinLab) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(
+                    horizontal = WorkbenchDensity.PanelPadding,
+                    vertical = WorkbenchDensity.PanelHeaderGap
+                )
         ) {
             if (activeSubTab == TroubleshootingSubTab.FIX_CIRCUIT) {
                 val activeChallengeIdx = state.challenges.indexOfFirst { it.id == activeChallenge.id }.coerceAtLeast(0)
-                var showTicketDetails by remember(activeChallenge.id) { mutableStateOf(false) }
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.4f)
+                        .weight(0.35f)
                         .heightIn(max = ticketCap)
                         .verticalScroll(rememberScrollState())
                 ) {
 
-                // Quick Prev/Next + Compact Challenge Selector Chips
+                // Quick Prev/Next + compact challenge chips (number-first)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     IconButton(
@@ -394,7 +394,7 @@ fun TroubleshootingScreen(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
                         modifier = Modifier
                             .weight(1f)
                             .horizontalScroll(rememberScrollState())
@@ -411,11 +411,16 @@ fun TroubleshootingScreen(
                                             imageVector = Icons.Filled.CheckCircle,
                                             contentDescription = "Solved",
                                             tint = LogixGreen,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                 } else null,
-                                label = { Text("${idx + 1}. ${ch.title}", maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = if (shortLab) "${idx + 1}" else "${idx + 1}. ${ch.title}",
+                                        maxLines = 1
+                                    )
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = IndustrialCyanDim,
                                     selectedLabelColor = IndustrialCyan,
@@ -444,16 +449,16 @@ fun TroubleshootingScreen(
                     }
                 }
 
-                // Compact Visual Shift Ticket Card
+                // Compact ticket — goal first; symptom / full goal / hint behind Details
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                     color = GunmetalSurface,
                     border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                        modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -462,171 +467,105 @@ fun TroubleshootingScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.BugReport,
                                     contentDescription = null,
                                     tint = PanelAmber,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = activeChallenge.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = OffWhiteText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = PanelAmberDim
-                            ) {
+                            if (activeChallenge.id in state.solvedChallengeIds) {
+                                Text(
+                                    text = "Cleared",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LogixGreen
+                                )
+                            } else {
                                 Text(
                                     text = activeChallenge.difficulty,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = PanelAmber,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    color = PanelAmber
                                 )
                             }
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(9.dp),
-                            color = IndustrialCyanDim.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.5f)),
-                            modifier = Modifier.fillMaxWidth()
+                        Text(
+                            text = summarizeForScan(activeChallenge.expectedBehavior, 88),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OffWhiteText.copy(alpha = 0.92f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        ExpandableDetailsBlock(
+                            expandKey = activeChallenge.id,
+                            collapsedLabel = "Details",
+                            expandedLabel = "Hide Details"
                         ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap)
+                            ) {
+                                Text(
+                                    text = "Symptom: ${activeChallenge.symptom}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SteelMuted
+                                )
+                                Text(
+                                    text = "Goal: ${activeChallenge.expectedBehavior}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OffWhiteText
+                                )
+                                Text(
+                                    text = "Hint: ${activeChallenge.hint}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PanelAmber
+                                )
+                            }
+                        }
+
+                        // Keep hint test tag for automation; expand Details also shows hint
+                        TextButton(
+                            onClick = viewModel::toggleHint,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("troubleshooting_hint_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lightbulb,
+                                contentDescription = null,
+                                tint = PanelAmber,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "FIX GOAL: ${summarizeForScan(activeChallenge.expectedBehavior, 108)}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = OffWhiteText,
-                                modifier = Modifier.padding(8.dp)
+                                text = if (state.hintVisible) "Hide hint" else "Hint",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PanelAmber
                             )
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = viewModel::toggleHint,
-                                    border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.6f)),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("troubleshooting_hint_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Lightbulb,
-                                        contentDescription = null,
-                                        tint = PanelAmber,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = if (state.hintVisible) "Hide Hint" else "Hint",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PanelAmber
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = { showTicketDetails = !showTicketDetails },
-                                    border = BorderStroke(1.dp, BorderSlate),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Info,
-                                        contentDescription = null,
-                                        tint = IndustrialCyan,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = if (showTicketDetails) "Hide Details" else "Details",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = IndustrialCyan
-                                    )
-                                }
-                            }
-
-                            if (activeChallenge.id in state.solvedChallengeIds) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = LogixGreenDim
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Verified,
-                                            contentDescription = null,
-                                            tint = LogixGreen,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = "CLEARED",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = LogixGreen
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(visible = showTicketDetails) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = ObsidianBg,
-                                border = BorderStroke(1.dp, BorderSlate),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.padding(10.dp)
-                                ) {
-                                    Text(
-                                        text = "Symptom: ${activeChallenge.symptom}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SteelMuted
-                                    )
-                                    Text(
-                                        text = "Full Goal: ${activeChallenge.expectedBehavior}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = OffWhiteText
-                                    )
-                                }
-                            }
-                        }
-
                         AnimatedVisibility(visible = state.hintVisible) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = PanelAmberDim.copy(alpha = 0.65f),
-                                border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.5f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = activeChallenge.hint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OffWhiteText,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
+                            Text(
+                                text = activeChallenge.hint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PanelAmber
+                            )
                         }
                     }
                 }
 
-                // Live Plant Floor Machine reacting to repairs
+                // Live plant visual — compact on short phones
                 MachineVisualizerCard(
                     snapshot = state.plcSnapshot,
                     programTags = activeChallenge.availableTags,
@@ -634,7 +573,8 @@ fun TroubleshootingScreen(
                         it.severity == com.logicalladder.plc.ValidationSeverity.ERROR
                     },
                     selectedScenario = selectedScenario,
-                    onSelectScenario = { selectedScenario = it }
+                    onSelectScenario = { selectedScenario = it },
+                    compactMode = shortLab
                 )
 
                 }
@@ -642,7 +582,7 @@ fun TroubleshootingScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1.2f)
+                        .weight(1.35f)
                         .then(if (shortLab) Modifier else Modifier.heightIn(min = ladderMin))
                         .testTag("troubleshooting_ladder_slot")
                 ) {
@@ -660,40 +600,34 @@ fun TroubleshootingScreen(
                         viewModel.selectRung(rungIdx)
                         tappedNodeTarget = rungIdx to node
                     },
-                    validationIssues = state.validationIssues
+                    validationIssues = state.validationIssues,
+                    compact = true
                 )
                 }
 
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.45f)
+                        .weight(0.4f)
                         .heightIn(max = repairCap)
                         .verticalScroll(rememberScrollState())
                 ) {
 
                 if (state.subroutines.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ElevatedCard,
-                        border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
+                    ExpandableDetailsBlock(
+                        expandKey = state.subroutines.map { it.id },
+                        collapsedLabel = "Subroutines (${state.subroutines.size})",
+                        expandedLabel = "Hide subroutines"
                     ) {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap)
                         ) {
-                            Text(
-                                text = "PROGRAM SUBROUTINES (${state.subroutines.size})",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = IndustrialCyan
-                            )
                             state.subroutines.forEach { sub ->
                                 val active = sub.id in state.plcSnapshot.executedRoutineIds
                                 Text(
-                                    text = "${sub.name} (${sub.rungs.size} rung${if (sub.rungs.size == 1) "" else "s"}) — ${if (active) "CALLED THIS SCAN" else "IDLE (awaiting JSR)"}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    text = "${sub.name} · ${if (active) "called" else "idle"}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                     color = if (active) LogixGreen else SteelMuted
                                 )
                             }
@@ -766,8 +700,8 @@ fun TroubleshootingScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.4f)
-                        .heightIn(max = if (shortLab) 120.dp else 280.dp)
+                        .weight(0.35f)
+                        .heightIn(max = if (shortLab) 96.dp else 220.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                 IoControlDeck(
@@ -787,26 +721,26 @@ fun TroubleshootingScreen(
                         containerColor = LogixGreen,
                         contentColor = ObsidianBg
                     ),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(vertical = 14.dp),
+                    shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
+                    contentPadding = PaddingValues(vertical = 10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .testTag("troubleshooting_verify_button")
                 ) {
-                    Icon(Icons.Filled.Verified, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(WorkbenchDensity.PanelContentGap))
                     Text(
-                        text = "Verify Circuit Fix",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        text = "Verify fix",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
                 }
 
                 }
             } else {
-                // Dedicated Scan Timer & Single-Step Tab
+                // Scan / single-step controls
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
@@ -817,7 +751,7 @@ fun TroubleshootingScreen(
                             containerColor = if (state.isScanning) LogixGreenDim else PanelAmberDim,
                             contentColor = if (state.isScanning) LogixGreen else PanelAmber
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -828,9 +762,9 @@ fun TroubleshootingScreen(
                             imageVector = if (state.isScanning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = if (state.isScanning) "Pause Scan" else "Run Scan"
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
                         Text(
-                            text = if (state.isScanning) "RUN MODE" else "PROGRAM (PAUSED)",
+                            text = if (state.isScanning) "Running" else "Paused",
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -840,7 +774,7 @@ fun TroubleshootingScreen(
                     OutlinedButton(
                         onClick = viewModel::stepSingleScan,
                         enabled = !state.isScanning,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                         modifier = Modifier
                             .fillMaxHeight()
                             .minimumInteractiveComponentSize()
@@ -851,9 +785,9 @@ fun TroubleshootingScreen(
                             contentDescription = "Step 1 Scan",
                             tint = if (!state.isScanning) IndustrialCyan else SteelMuted
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
                         Text(
-                            text = "+1 Scan",
+                            text = "+1",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (!state.isScanning) IndustrialCyan else SteelMuted,
                             maxLines = 1
@@ -870,7 +804,7 @@ fun TroubleshootingScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(WorkbenchDensity.PanelPadding))
         }
     }
 
@@ -885,12 +819,12 @@ fun TroubleshootingScreen(
             containerColor = GunmetalSurface,
             title = {
                 Text(
-                    text = "Edit Instruction ($rungLabel)",
+                    text = "Edit $rungLabel",
                     color = OffWhiteText
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap)) {
                     if (node is XicNode || node is XioNode) {
                         val isXic = node is XicNode
                         Button(
@@ -906,7 +840,7 @@ fun TroubleshootingScreen(
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                         ) {
-                            Text(if (isXic) "Flip Polarity: XIC → XIO (]/[)" else "Flip Polarity: XIO → XIC (] [)")
+                            Text(if (isXic) "Flip → XIO" else "Flip → XIC")
                         }
                     }
                     if (node is EquNode || node is GrtNode || node is LesNode || node is LimNode) {
@@ -923,7 +857,7 @@ fun TroubleshootingScreen(
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                         ) {
-                            Text(if (node is LimNode) "Edit Low / High Limits" else "Edit Compare Value")
+                            Text(if (node is LimNode) "Edit limits" else "Edit compare")
                         }
                     }
                     if (node is MovNode) {
@@ -940,7 +874,7 @@ fun TroubleshootingScreen(
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                         ) {
-                            Text("Edit MOV Source Value")
+                            Text("Edit MOV")
                         }
                     }
                     if (node is MathNode) {
@@ -957,7 +891,7 @@ fun TroubleshootingScreen(
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                         ) {
-                            Text("Edit Math (Op & Sources)")
+                            Text("Edit math")
                         }
                     }
                     if (isOutput) {
@@ -974,7 +908,7 @@ fun TroubleshootingScreen(
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                         ) {
-                            Text("Change Output Instruction")
+                            Text("Change output")
                         }
                     }
                     Button(
@@ -990,7 +924,7 @@ fun TroubleshootingScreen(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                     ) {
-                        Text("Change Address Tag")
+                        Text("Change tag")
                     }
                     if (!isOutput || canRemoveOutput) {
                         OutlinedButton(
@@ -1008,7 +942,7 @@ fun TroubleshootingScreen(
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                         ) {
-                            Text("Remove from Rung")
+                            Text("Remove")
                         }
                     }
                 }
@@ -1640,23 +1574,23 @@ private fun FaultAnalogAndRegisterCard(
     onAnalogChange: (String, Int) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(12.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
         ) {
             if (intTags.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Tune, contentDescription = null, tint = PanelAmber, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Filled.Tune, contentDescription = null, tint = PanelAmber, modifier = Modifier.size(14.dp))
                     Text(
-                        text = "REGISTERS",
+                        text = "Registers",
                         style = MaterialTheme.typography.labelSmall,
                         color = PanelAmber
                     )
@@ -1743,7 +1677,7 @@ private fun FaultRepairEditorCard(
     val editableInputs = remember(selectedRung) { flattenEditableInputs(selectedRung.inputs) }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = Modifier
@@ -1751,26 +1685,20 @@ private fun FaultRepairEditorCard(
             .testTag("fault_repair_editor")
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(14.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "REPAIR BENCH • RUNG ${selectedRung.index.toString().padStart(4, '0')}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = IndustrialCyan
-                    )
-                    Text(
-                        text = "Flip XIC↔XIO, retarget tags, convert outputs, or delete duplicate rungs",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SteelMuted
-                    )
-                }
+                Text(
+                    text = "R${selectedRung.index.toString().padStart(4, '0')}",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = IndustrialCyan,
+                    modifier = Modifier.weight(1f)
+                )
                 if (rungs.size > 1) {
                     IconButton(
                         onClick = onDeleteRung,
@@ -1787,9 +1715,15 @@ private fun FaultRepairEditorCard(
                 }
             }
 
+            ExpandableDetailsBlock(
+                fullText = "Tap a contact to flip XIC/XIO or change its tag. Change outputs the same way. Delete a rung only when more than one remains.",
+                collapsedLabel = "Details",
+                expandedLabel = "Hide Details"
+            )
+
             if (rungs.size > 1) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
@@ -1813,29 +1747,29 @@ private fun FaultRepairEditorCard(
 
             // Inputs section
             Text(
-                text = "INPUT CONDITIONS",
+                text = "Inputs",
                 style = MaterialTheme.typography.labelSmall,
                 color = SteelMuted
             )
             if (editableInputs.isEmpty()) {
                 Text(
-                    text = "No contacts on this rung.",
+                    text = "No contacts",
                     style = MaterialTheme.typography.bodySmall,
                     color = SteelMuted
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap)) {
                     editableInputs.forEach { item ->
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = RecessedRail,
                             border = BorderStroke(1.dp, BorderSlate),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -1933,56 +1867,58 @@ private fun FaultRepairEditorCard(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedButton(
                     onClick = onAddContact,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, LogixGreen.copy(alpha = 0.55f)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("repair_add_contact_button")
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = LogixGreen, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = LogixGreen, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
                     Text("Contact", color = LogixGreen, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = onAddOrBranch,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.55f)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("repair_add_or_branch_button")
                 ) {
-                    Icon(Icons.Filled.CallSplit, contentDescription = null, tint = IndustrialCyan, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("OR Branch", color = IndustrialCyan, maxLines = 1)
+                    Icon(Icons.Filled.CallSplit, contentDescription = null, tint = IndustrialCyan, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
+                    Text("OR", color = IndustrialCyan, maxLines = 1)
                 }
             }
 
             // Outputs section
             Text(
-                text = "OUTPUT INSTRUCTIONS",
+                text = "Outputs",
                 style = MaterialTheme.typography.labelSmall,
                 color = SteelMuted
             )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap)) {
                 selectedRung.outputs.forEach { out ->
                     val mnemonic = outputMnemonic(out)
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = RecessedRail,
                         border = BorderStroke(1.dp, BorderSlate),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -2066,17 +2002,18 @@ private fun FaultRepairEditorCard(
 
             OutlinedButton(
                 onClick = onAddOutput,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.55f)),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .testTag("repair_add_output_button")
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = PanelAmber, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
+                Icon(Icons.Filled.Add, contentDescription = null, tint = PanelAmber, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
                 Text(
-                    text = if (selectedRung.outputs.isNotEmpty()) "Add Parallel Output" else "Add Output",
+                    text = if (selectedRung.outputs.isNotEmpty()) "Add output" else "Add output",
                     color = PanelAmber
                 )
             }
@@ -2098,14 +2035,20 @@ private fun VerificationResultCard(
     val accent = if (result.passed) LogixGreen else FaultRed
     val container = if (result.passed) LogixGreenDim.copy(alpha = 0.55f) else FaultRedDim.copy(alpha = 0.5f)
     val starBadge = when (starsEarned) {
-        3 -> "★★★ FIRST-TRY ACE"
-        2 -> "★★☆ SOLID FIX"
-        1 -> "★☆☆ FAULT CLEARED"
+        3 -> "★★★"
+        2 -> "★★"
+        1 -> "★"
         else -> null
+    }
+    val checksSummary = remember(result.checks) {
+        result.checks.joinToString("\n") { check ->
+            val mark = if (check.passed) "✓" else "✗"
+            "$mark ${check.label}: ${check.detail}"
+        }
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = container,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.7f)),
         modifier = Modifier
@@ -2113,24 +2056,9 @@ private fun VerificationResultCard(
             .testTag("troubleshooting_verification_result")
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(14.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPadding)
         ) {
-            if (result.passed && starBadge != null) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = PanelAmberDim,
-                    border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.6f))
-                ) {
-                    Text(
-                        text = starBadge,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = PanelAmber,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2138,111 +2066,97 @@ private fun VerificationResultCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = if (result.passed) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
                         contentDescription = null,
-                        tint = accent
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = result.summary,
+                        text = if (result.passed) "Fixed" else "Not yet",
                         style = MaterialTheme.typography.titleSmall,
                         color = OffWhiteText
                     )
+                    if (result.passed && starBadge != null) {
+                        Text(
+                            text = starBadge,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = PanelAmber
+                        )
+                    }
                 }
                 if (result.passed) {
-                    Surface(shape = RoundedCornerShape(8.dp), color = LogixGreen) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = LogixGreen) {
                         Text(
                             text = "+$xpReward XP",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = ObsidianBg,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                result.checks.forEach { check ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ObsidianBg.copy(alpha = 0.75f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (check.passed) LogixGreen.copy(alpha = 0.45f) else FaultRed.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (check.passed) Icons.Filled.CheckCircle else Icons.Filled.Close,
-                                contentDescription = null,
-                                tint = if (check.passed) LogixGreen else FaultRed,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = check.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = OffWhiteText
-                                )
-                                Text(
-                                    text = check.detail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SteelMuted
-                                )
-                            }
-                        }
+            ExpandableDetailsBlock(
+                fullText = buildString {
+                    append(result.summary.trim())
+                    if (checksSummary.isNotBlank()) {
+                        append("\n\n")
+                        append(checksSummary)
                     }
-                }
-            }
+                },
+                accent = accent
+            )
 
             if (!result.passed && reviewTargets.isNotEmpty()) {
-                Text(
-                    text = "Revisit related concepts",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = PanelAmber
-                )
-                reviewTargets.forEach { target ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                ExpandableDetailsBlock(
+                    expandKey = reviewTargets.map { it.conceptId },
+                    collapsedLabel = "Review",
+                    expandedLabel = "Hide review",
+                    accent = PanelAmber
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap)
                     ) {
-                        Text(
-                            text = "${target.mnemonic} • ${target.fullName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OffWhiteText,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("troubleshoot_review_concept_${target.conceptId}")
-                        )
-                        if (target.lessonId != null) {
-                            Text(
-                                text = "Lesson",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = IndustrialCyan,
-                                modifier = Modifier
-                                    .clickable { onOpenLesson(target.lessonId) }
-                                    .testTag("troubleshoot_open_lesson_${target.conceptId}")
-                            )
+                        reviewTargets.forEach { target ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = target.mnemonic,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OffWhiteText,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("troubleshoot_review_concept_${target.conceptId}")
+                                )
+                                if (target.lessonId != null) {
+                                    Text(
+                                        text = "Lesson",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IndustrialCyan,
+                                        modifier = Modifier
+                                            .clickable { onOpenLesson(target.lessonId) }
+                                            .testTag("troubleshoot_open_lesson_${target.conceptId}")
+                                    )
+                                }
+                            }
                         }
+                        Text(
+                            text = "Open Drills",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = IndustrialCyan,
+                            modifier = Modifier
+                                .clickable(onClick = onOpenMemory)
+                                .testTag("troubleshoot_open_memory")
+                        )
                     }
                 }
-                Text(
-                    text = "Open Drills",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = IndustrialCyan,
-                    modifier = Modifier
-                        .clickable(onClick = onOpenMemory)
-                        .testTag("troubleshoot_open_memory")
-                )
             }
 
             if (result.passed && hasNextChallenge) {
@@ -2252,14 +2166,15 @@ private fun VerificationResultCard(
                         containerColor = IndustrialCyan,
                         contentColor = ObsidianBg
                     ),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+                    contentPadding = PaddingValues(vertical = 8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .testTag("troubleshooting_next_challenge_button")
                 ) {
                     Text(
-                        text = "Next Fault Challenge",
+                        text = "Next fault",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }

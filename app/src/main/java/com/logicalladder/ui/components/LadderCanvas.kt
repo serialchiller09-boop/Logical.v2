@@ -126,7 +126,9 @@ fun LadderCanvasCard(
     onSelectRung: ((Int) -> Unit)? = null,
     onNodeClick: ((Int, LadderNode) -> Unit)? = null,
     isDropTargetActive: Boolean = false,
-    validationIssues: List<LadderValidationIssue> = emptyList()
+    validationIssues: List<LadderValidationIssue> = emptyList(),
+    /** Fault Lab / short phone: hide title chrome and shrink rung row padding. */
+    compact: Boolean = false
 ) {
     val activeRoutine = program.allRoutines().firstOrNull { it.id == routineId }
     val displayRungs = activeRoutine?.rungs ?: program.rungs
@@ -170,52 +172,60 @@ fun LadderCanvasCard(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
+        shape = RoundedCornerShape(
+            if (compact) WorkbenchDensity.PanelCornerCompact else WorkbenchDensity.PanelCorner
+        ),
         color = if (isDropTargetActive) LogixGreenDim.copy(alpha = 0.25f) else GunmetalSurface,
         border = BorderStroke(if (isDropTargetActive) 2.dp else 1.dp, cardBorderColor)
     ) {
-        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)) {
-            WorkbenchPanelHeader(
-                title = program.title,
-                accent = OffWhiteText,
-                meta = ladderMeta
-            ) {
-                if (validationIssues.isNotEmpty()) {
-                    LadderWarningBadge(
-                        issues = validationIssues,
-                        isExpanded = isWarningOverlayExpanded,
-                        onToggleExpanded = {
-                            isWarningOverlayExpanded = !isWarningOverlayExpanded
-                        }
-                    )
-                }
-                if (isDropTargetActive) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = LogixGreen
-                    ) {
-                        Text(
-                            text = "Drop here",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ObsidianBg,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        Column(
+            modifier = Modifier.padding(
+                if (compact) WorkbenchDensity.PanelHeaderGap else WorkbenchDensity.PanelPaddingCompact
+            )
+        ) {
+            if (!compact || validationIssues.isNotEmpty() || isDropTargetActive) {
+                WorkbenchPanelHeader(
+                    title = if (compact) "" else program.title,
+                    accent = OffWhiteText,
+                    meta = if (compact) null else ladderMeta
+                ) {
+                    if (validationIssues.isNotEmpty()) {
+                        LadderWarningBadge(
+                            issues = validationIssues,
+                            isExpanded = isWarningOverlayExpanded,
+                            onToggleExpanded = {
+                                isWarningOverlayExpanded = !isWarningOverlayExpanded
+                            }
                         )
                     }
+                    if (isDropTargetActive) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = LogixGreen
+                        ) {
+                            Text(
+                                text = "Drop here",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ObsidianBg,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(WorkbenchDensity.PanelContentGap))
+                Spacer(modifier = Modifier.height(WorkbenchDensity.PanelHeaderGap))
+            }
 
             Box {
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(if (compact) 8.dp else 10.dp))
                         .background(ObsidianBg)
                         .border(
                             width = if (isDropTargetActive) 1.5.dp else 1.dp,
                             color = if (isDropTargetActive) LogixGreen.copy(alpha = 0.7f) else BorderSlate,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(if (compact) 8.dp else 10.dp)
                         )
                 ) {
                     val minCanvasWidth = (maxWidth - 20.dp).coerceAtLeast(260.dp)
@@ -225,11 +235,16 @@ fun LadderCanvasCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(vertical = 8.dp, horizontal = 10.dp)
+                            .padding(
+                                vertical = if (compact) 4.dp else 8.dp,
+                                horizontal = if (compact) 6.dp else 10.dp
+                            )
                     ) {
                         // IntrinsicSize.Max aligns all rungs' right power rails (L2) into one straight vertical line
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(
+                                if (compact) WorkbenchDensity.PanelHeaderGap else 8.dp
+                            ),
                             modifier = Modifier
                                 .width(IntrinsicSize.Max)
                                 .widthIn(min = minCanvasWidth)
@@ -248,7 +263,8 @@ fun LadderCanvasCard(
                                     isHighlighted = highlightedRungIndex == rung.index,
                                     rungIssues = rungIssues,
                                     onSelect = onSelectRung?.let { cb -> { cb(rung.index) } },
-                                    onNodeClick = onNodeClick?.let { cb -> { node -> cb(rung.index, node) } }
+                                    onNodeClick = onNodeClick?.let { cb -> { node -> cb(rung.index, node) } },
+                                    compact = compact
                                 )
                             }
                         }
@@ -332,7 +348,8 @@ private fun RungRow(
     isHighlighted: Boolean = false,
     rungIssues: List<LadderValidationIssue> = emptyList(),
     onSelect: (() -> Unit)?,
-    onNodeClick: ((LadderNode) -> Unit)? = null
+    onNodeClick: ((LadderNode) -> Unit)? = null,
+    compact: Boolean = false
 ) {
     val rungTrue = rung.index in energizedRungIndices
     val hasRungError = rungIssues.any { it.severity == ValidationSeverity.ERROR }
@@ -342,32 +359,33 @@ private fun RungRow(
         animationSpec = tween(140),
         label = "rungRail"
     )
+    val corner = if (compact) 8.dp else 10.dp
 
     val rowModifier = Modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(10.dp))
+        .clip(RoundedCornerShape(corner))
         .then(
             when {
                 isHighlighted -> Modifier
                     .background(PanelAmberDim.copy(alpha = 0.28f))
-                    .border(2.dp, PanelAmber, RoundedCornerShape(10.dp))
+                    .border(2.dp, PanelAmber, RoundedCornerShape(corner))
                 hasRungError -> Modifier
                     .background(FaultRedDim.copy(alpha = 0.22f))
                     .border(
                         width = if (isSelected) 1.5.dp else 1.dp,
                         color = FaultRed.copy(alpha = 0.75f),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(corner)
                     )
                 hasRungWarning -> Modifier
                     .background(PanelAmberDim.copy(alpha = 0.18f))
                     .border(
                         width = if (isSelected) 1.5.dp else 1.dp,
                         color = PanelAmber.copy(alpha = 0.7f),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(corner)
                     )
                 isSelected -> Modifier
                     .background(IndustrialCyanDim.copy(alpha = 0.25f))
-                    .border(1.dp, IndustrialCyan.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                    .border(1.dp, IndustrialCyan.copy(alpha = 0.55f), RoundedCornerShape(corner))
                 else -> Modifier
             }
         )
@@ -380,7 +398,14 @@ private fun RungRow(
                 Modifier
             }
         )
-        .padding(horizontal = if (isSelected || isHighlighted || hasRungWarning || onSelect != null) 6.dp else 0.dp, vertical = 4.dp)
+        .padding(
+            horizontal = if (isSelected || isHighlighted || hasRungWarning || onSelect != null) {
+                if (compact) 4.dp else 6.dp
+            } else {
+                0.dp
+            },
+            vertical = if (compact) 2.dp else 4.dp
+        )
 
     Column(modifier = rowModifier) {
         Row(
@@ -388,7 +413,7 @@ private fun RungRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 6.dp)
+                .padding(bottom = if (compact) 2.dp else 6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -402,11 +427,14 @@ private fun RungRow(
                         text = rung.index.toString().padStart(4, '0'),
                         style = MaterialTheme.typography.labelSmall,
                         color = IndustrialCyan,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(
+                            horizontal = if (compact) 4.dp else 6.dp,
+                            vertical = 2.dp
+                        )
                     )
                 }
                 if (hasRungWarning) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
                     Surface(
                         shape = RoundedCornerShape(4.dp),
                         color = if (hasRungError) FaultRedDim else PanelAmberDim,
@@ -423,7 +451,7 @@ private fun RungRow(
                         )
                     }
                 }
-                if (rung.comment.isNotBlank()) {
+                if (!compact && rung.comment.isNotBlank()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = rung.comment,
@@ -436,17 +464,22 @@ private fun RungRow(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = if (rungTrue) LogixGreenDim else RecessedRail,
                 border = BorderStroke(1.dp, if (rungTrue) LogixGreen.copy(alpha = 0.6f) else BorderSlate)
             ) {
                 Text(
-                    text = if (rungTrue) "True" else "Open",
+                    text = when {
+                        compact && rungTrue -> "T"
+                        compact -> "O"
+                        rungTrue -> "True"
+                        else -> "Open"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
                     color = if (rungTrue) LogixGreen else SteelMuted,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    modifier = Modifier.padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 2.dp)
                 )
             }
         }

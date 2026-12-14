@@ -60,6 +60,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -75,22 +76,12 @@ fun IoControlDeck(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Controls",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = IndustrialCyan,
-                    modifier = Modifier.weight(1f)
-                )
+        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)) {
+            WorkbenchPanelHeader(title = "Controls") {
                 IconButton(
                     onClick = onResetPlc,
                     modifier = Modifier
@@ -107,7 +98,7 @@ fun IoControlDeck(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(WorkbenchDensity.PanelContentGap))
 
             if (controls.isEmpty()) {
                 Text(

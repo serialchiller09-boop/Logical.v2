@@ -171,13 +171,13 @@ fun LadderWarningOverlay(
                         }
                         Column {
                             Text(
-                                text = "LOGIC CHECKER • ${issues.size} ISSUE${if (issues.size > 1) "S" else ""}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                text = "Logic check · ${issues.size}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = borderColor
                             )
                             Text(
-                                text = "Tap a rung chip to inspect & fix",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                text = "Tap a rung to inspect",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = SteelMuted
                             )
                         }

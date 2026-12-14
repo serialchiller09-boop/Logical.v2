@@ -81,6 +81,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 
 enum class WaveformChannelKind {
     OUTPUT_BIT,
@@ -347,7 +348,7 @@ fun WaveformScopeSection(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
         color = ElevatedCard,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = modifier
@@ -355,34 +356,15 @@ fun WaveformScopeSection(
             .testTag("waveform_scope_card")
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(10.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            WorkbenchPanelHeader(
+                title = "Timing scope",
+                accent = LogixGreen,
+                leadingIcon = Icons.Filled.ShowChart,
+                meta = "${samples.size} scans"
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ShowChart,
-                        contentDescription = null,
-                        tint = LogixGreen,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "TIMING SCOPE (${samples.size} SCANS)",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = LogixGreen,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = if (isFrozen) PanelAmberDim else IndustrialCyanDim,
@@ -404,7 +386,7 @@ fun WaveformScopeSection(
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = if (isFrozen) "FROZEN" else "CAPTURE",
+                            text = if (isFrozen) "Frozen" else "Live",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold

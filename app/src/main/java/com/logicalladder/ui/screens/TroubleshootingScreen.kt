@@ -144,6 +144,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.RepairOutputType
 import com.logicalladder.ui.viewmodel.TroubleshootingViewModel
 
@@ -229,10 +230,10 @@ fun TroubleshootingScreen(
             .background(ObsidianBg)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-    val shortLab = maxHeight < 760.dp
-    val ticketCap = if (shortLab) 88.dp else 188.dp
-    val repairCap = if (shortLab) 96.dp else 220.dp
-    val ladderMin = if (shortLab) 72.dp else 160.dp
+    val shortLab = WorkbenchDensity.isShort(maxHeight)
+    val ticketCap = WorkbenchDensity.ticketCap(shortLab)
+    val repairCap = WorkbenchDensity.repairCap(shortLab)
+    val ladderMin = WorkbenchDensity.ladderMin(shortLab)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxSize()

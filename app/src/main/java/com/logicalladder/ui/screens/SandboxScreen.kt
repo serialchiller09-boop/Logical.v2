@@ -146,6 +146,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.SandboxTagKind
 import com.logicalladder.ui.viewmodel.SandboxLiveScan
 import com.logicalladder.ui.viewmodel.SandboxUiState
@@ -367,12 +368,12 @@ fun SandboxScreen(
                 rootOrigin = coords.positionInRoot()
             }
     ) {
-        val isWideWorkbench = maxWidth >= 760.dp
+        val isWideWorkbench = WorkbenchDensity.isWide(maxWidth)
         val pinWorkbench = !isWideWorkbench && activeSubTab == SandboxSubTab.BUILD
-        val shortWorkbench = maxHeight < 760.dp
-        val machineCap = if (shortWorkbench) 72.dp else 148.dp
-        val builderCap = if (shortWorkbench) 96.dp else 210.dp
-        val ladderMin = if (shortWorkbench) 72.dp else 160.dp
+        val shortWorkbench = WorkbenchDensity.isShort(maxHeight)
+        val machineCap = WorkbenchDensity.machineCap(shortWorkbench)
+        val builderCap = WorkbenchDensity.builderCap(shortWorkbench)
+        val ladderMin = WorkbenchDensity.ladderMin(shortWorkbench)
         val maxContentWidth = if (isWideWorkbench) 1180.dp else 640.dp
         val pageScroll = rememberScrollState()
         Column(

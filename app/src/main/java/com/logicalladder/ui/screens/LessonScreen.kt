@@ -359,8 +359,6 @@ private fun ConceptStepView(step: ConceptCardStep) {
 
             if (step.body.length > 130) {
                 ExpandableDetailsBlock(
-                    collapsedLabel = "Read full notes",
-                    expandedLabel = "Hide notes",
                     fullText = step.body
                 )
             }
@@ -410,8 +408,6 @@ private fun ConceptStepView(step: ConceptCardStep) {
             }
             if (tipShort != step.tipBody.trim()) {
                 ExpandableDetailsBlock(
-                    collapsedLabel = "More tip detail",
-                    expandedLabel = "Hide tip detail",
                     fullText = step.tipBody,
                     accent = PanelAmber
                 )

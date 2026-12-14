@@ -153,8 +153,6 @@ internal fun KnowledgeBankConceptSheet(
                 )
                 if (concept.scanBehavior.length > 130) {
                     ExpandableDetailsBlock(
-                        collapsedLabel = "Full reference notes",
-                        expandedLabel = "Hide notes",
                         fullText = concept.scanBehavior
                     )
                 }
@@ -170,8 +168,6 @@ internal fun KnowledgeBankConceptSheet(
                         modifier = Modifier.padding(12.dp)
                     ) {
                         ExpandableDetailsBlock(
-                            collapsedLabel = "Watch out",
-                            expandedLabel = "Hide tip",
                             fullText = concept.commonPitfall,
                             accent = PanelAmber
                         )

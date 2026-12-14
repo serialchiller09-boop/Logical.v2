@@ -60,6 +60,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import java.util.Locale
 
 @Composable
@@ -113,92 +114,63 @@ fun ScanDiagnosticsPanel(
         0
     }
 
+    val scanMeta = if (isScanning) {
+        "Run · ${diagnostics.scanPeriodMs}ms · #${snapshot.scanCount}"
+    } else {
+        "Step · #${snapshot.scanCount}"
+    }
+
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = modifier
             .fillMaxWidth()
             .testTag("scan_diagnostics_panel")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            // Header row with summary pill + expand toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPadding)) {
+            WorkbenchPanelHeader(
+                title = "Scan cycle",
+                leadingIcon = Icons.Filled.Speed,
+                meta = scanMeta
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = LogixGreenDim
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Speed,
-                        contentDescription = null,
-                        tint = IndustrialCyan,
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = activeMetric?.let { formatScanDuration(it.durationNanos) } ?: "0.0 µs",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = LogixGreen,
+                        modifier = Modifier
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("diagnostics_current_rung_time")
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "SCAN CYCLE DIAGNOSTICS",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = IndustrialCyan
-                        )
-                        Text(
-                            text = if (isScanning) {
-                                "RUN • 20 Hz (${diagnostics.scanPeriodMs}ms loop) • Scan #${snapshot.scanCount}"
-                            } else {
-                                "PROGRAM • Single-Step • Scan #${snapshot.scanCount}"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SteelMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                IconButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier
+                        .size(32.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("diagnostics_toggle_button")
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = LogixGreenDim
-                    ) {
-                        Text(
-                            text = activeMetric?.let { formatScanDuration(it.durationNanos) } ?: "0.0 µs",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = LogixGreen,
-                            modifier = Modifier
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .testTag("diagnostics_current_rung_time")
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { expanded = !expanded },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("diagnostics_toggle_button")
-                    ) {
-                        Icon(
-                            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                            contentDescription = if (expanded) "Collapse diagnostics" else "Expand diagnostics",
-                            tint = OffWhiteText
-                        )
-                    }
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "Collapse diagnostics" else "Expand diagnostics",
+                        tint = OffWhiteText,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 
             AnimatedVisibility(visible = expanded) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(top = 10.dp)
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                    modifier = Modifier.padding(top = WorkbenchDensity.PanelContentGap)
                 ) {
                     // Current Selected Rung Spotlight Card
                     Surface(
@@ -218,7 +190,7 @@ fun ScanDiagnosticsPanel(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "SELECTED RUNG ${selectedRungIndex.toString().padStart(4, '0')}",
+                                        text = "Rung ${selectedRungIndex.toString().padStart(4, '0')}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = IndustrialCyan
                                     )
@@ -237,7 +209,7 @@ fun ScanDiagnosticsPanel(
                                     color = if (energized) LogixGreenDim else RecessedRail
                                 ) {
                                     Text(
-                                        text = if (energized) "RUNG TRUE" else "RUNG FALSE",
+                                        text = if (energized) "True" else "False",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (energized) LogixGreen else SteelMuted,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -502,7 +474,7 @@ private fun RungTimingBreakdownList(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "RUNG EXECUTION ORDER (TAP TO INSPECT)",
+            text = "Rung order — tap to inspect",
             style = MaterialTheme.typography.labelSmall,
             color = SteelMuted
         )

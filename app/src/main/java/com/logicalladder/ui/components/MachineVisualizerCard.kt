@@ -75,6 +75,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
@@ -127,14 +128,14 @@ fun MachineVisualizerCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("machine_visualizer_card")
     ) {
-        Column(modifier = Modifier.padding(9.dp)) {
+        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -205,7 +206,7 @@ fun MachineVisualizerCard(
                         color = RecessedRail
                     ) {
                         Text(
-                            text = "STANDBY",
+                            text = "Standby",
                             style = MaterialTheme.typography.labelSmall,
                             color = SteelMuted,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

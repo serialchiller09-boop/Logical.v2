@@ -60,6 +60,7 @@ import com.logicalladder.ui.theme.OffWhiteText
 import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 
 @Composable
 fun PatternLibraryPanel(
@@ -81,32 +82,18 @@ fun PatternLibraryPanel(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "PATTERN LIBRARY",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = IndustrialCyan
-                    )
-                    Text(
-                        text = "Long-press & drag any pattern onto the ladder workspace below",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SteelMuted
-                    )
-                }
-            }
+        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPadding)) {
+            WorkbenchPanelHeader(
+                title = "Patterns",
+                meta = "Long-press to drag onto ladder"
+            )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(WorkbenchDensity.PanelContentGap))
 
             // Category filter strip
             Row(

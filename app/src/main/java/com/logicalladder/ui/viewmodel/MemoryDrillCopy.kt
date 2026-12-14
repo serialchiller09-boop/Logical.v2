@@ -6,7 +6,7 @@ import com.logicalladder.data.repository.ConceptDueReason
 import com.logicalladder.data.repository.Sm2Scheduler
 
 /**
- * Plain-language copy for Memory Shield / Drills intro, skill list, and answer feedback.
+ * Plain-language copy for Drills intro, skill list, and answer feedback.
  * Question-count based — no duration fluff.
  */
 object MemoryDrillCopy {
@@ -17,7 +17,7 @@ object MemoryDrillCopy {
     const val NEXT_QUESTION_CTA = "Next question"
     const val FINISH_CTA = "Finish"
     const val INTRO_TITLE = "Quick review"
-    const val SCREEN_TITLE = "Memory Shield"
+    const val SCREEN_TITLE = "Drills"
     const val PROMPT_HINT = "Select the best answer, then check."
     const val SKILLS_SECTION_TITLE = "Skills you're reviewing"
     const val STATUS_DUE = "Due"
@@ -242,7 +242,7 @@ object MemoryDrillCopy {
     /**
      * Builds end-of-session summary from answered questions.
      * Does not change SM-2 scheduling — presentation only.
-     * Next-step kinds are limited to actions the Memory Shield screen can navigate:
+     * Next-step kinds are limited to actions the Drills screen can navigate:
      * open a related lesson, return to pathway, or close back to drills.
      */
     fun buildCompletionSummary(

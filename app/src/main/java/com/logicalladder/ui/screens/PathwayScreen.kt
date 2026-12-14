@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -528,7 +528,7 @@ private fun ProgressFeedbackCard(
                     }
                 }
                 Text(
-                    text = "Open Memory Shield",
+                    text = "Open Drills",
                     style = MaterialTheme.typography.labelMedium,
                     color = IndustrialCyan,
                     modifier = Modifier
@@ -669,8 +669,8 @@ private fun QuickModesActionRow(
                         .background(drillAccent.copy(alpha = 0.18f), CircleShape)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Shield,
-                        contentDescription = "Drill",
+                        imageVector = Icons.Filled.Quiz,
+                        contentDescription = "Drills",
                         tint = drillAccent,
                         modifier = Modifier.size(16.dp)
                     )
@@ -678,13 +678,13 @@ private fun QuickModesActionRow(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "Drill",
+                        text = "Drills",
                         style = MaterialTheme.typography.labelMedium,
                         color = OffWhiteText,
                         maxLines = 1
                     )
                     Text(
-                        text = if (dueCount > 0) "$dueCount due" else "$shieldPercent% shield",
+                        text = if (dueCount > 0) "$dueCount due" else "$shieldPercent% recall",
                         style = MaterialTheme.typography.labelSmall,
                         color = drillAccent,
                         maxLines = 1

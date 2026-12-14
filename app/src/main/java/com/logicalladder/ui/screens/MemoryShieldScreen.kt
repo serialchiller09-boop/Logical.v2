@@ -27,7 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -139,8 +139,8 @@ fun MemoryShieldScreen(
                                 )
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Shield,
-                                contentDescription = "Shield Status",
+                                imageVector = Icons.Filled.Quiz,
+                                contentDescription = "Drills status",
                                 tint = if (uiState.dueConceptsCount > 0) PanelAmber else LogixGreen,
                                 modifier = Modifier.size(26.dp)
                             )

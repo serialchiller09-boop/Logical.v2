@@ -83,7 +83,7 @@ class ProgressRepository(
             )
         }
 
-        // Arm or reinforce Memory Shield concepts taught by this node
+        // Arm or reinforce Drills concepts taught by this node
         node.conceptIds.forEach { conceptId ->
             val currentMastery = dao.getConceptMastery(conceptId)
             val updated = if (currentMastery == null) {
@@ -147,7 +147,7 @@ class ProgressRepository(
 
     /**
      * Marks related curriculum concepts due after exam or troubleshooting misses.
-     * Applies a failed recall so Memory Shield prioritizes them without a new schema.
+     * Applies a failed recall so Drills prioritizes them without a new schema.
      */
     suspend fun flagConceptsForReview(
         conceptIds: Collection<String>,

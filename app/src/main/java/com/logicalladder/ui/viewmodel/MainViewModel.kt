@@ -201,7 +201,7 @@ class MainViewModel(
             if (dueConcepts.isNotEmpty()) {
                 val top = dueConcepts.first()
                 actions += ProgressNextAction(
-                    title = "Recharge ${top.reference.mnemonic}",
+                    title = "Drill ${top.reference.mnemonic}",
                     detail = top.dueSummary,
                     kind = ProgressNextActionKind.MEMORY_DRILL,
                     targetId = top.reference.id

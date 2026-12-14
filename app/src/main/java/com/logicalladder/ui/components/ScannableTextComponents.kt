@@ -152,40 +152,71 @@ fun ScannableBulletList(
     }
 }
 
+/**
+ * Default collapsed copy pattern for optional reading.
+ *
+ * Use this for notes, tips, and long explanations so the primary viewport
+ * stays visual-first. Warning/miss accents may pass PanelAmber / FaultRed;
+ * informational copy keeps cyan.
+ */
 @Composable
 fun ExpandableDetailsBlock(
-    collapsedLabel: String,
-    expandedLabel: String,
     fullText: String,
-    accent: Color = IndustrialCyan,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    collapsedLabel: String = "Details",
+    expandedLabel: String = "Hide Details",
+    accent: Color = IndustrialCyan
 ) {
-    var expanded by remember(fullText) { mutableStateOf(false) }
+    ExpandableDetailsBlock(
+        expandKey = fullText,
+        collapsedLabel = collapsedLabel,
+        expandedLabel = expandedLabel,
+        accent = accent,
+        modifier = modifier
+    ) {
+        Text(
+            text = fullText,
+            style = MaterialTheme.typography.bodySmall,
+            color = SteelMuted
+        )
+    }
+}
+
+@Composable
+fun ExpandableDetailsBlock(
+    modifier: Modifier = Modifier,
+    expandKey: Any? = Unit,
+    collapsedLabel: String = "Details",
+    expandedLabel: String = "Hide Details",
+    accent: Color = IndustrialCyan,
+    content: @Composable () -> Unit
+) {
+    var expanded by remember(expandKey) { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
-            shape = RoundedCornerShape(9.dp),
+            shape = RoundedCornerShape(8.dp),
             color = RecessedRail,
             border = BorderStroke(1.dp, BorderSlate),
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .clickable { expanded = !expanded }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Icon(
                     imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = if (expanded) expandedLabel else collapsedLabel,
                     tint = accent,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = if (expanded) expandedLabel else collapsedLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = accent
                 )
             }
@@ -193,19 +224,16 @@ fun ExpandableDetailsBlock(
 
         AnimatedVisibility(visible = expanded) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = ObsidianBg,
                 border = BorderStroke(1.dp, BorderSlate),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp)
+                    .padding(top = 6.dp)
             ) {
-                Text(
-                    text = fullText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SteelMuted,
-                    modifier = Modifier.padding(12.dp)
-                )
+                Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    content()
+                }
             }
         }
     }

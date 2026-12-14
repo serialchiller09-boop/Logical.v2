@@ -64,6 +64,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.SandboxTagDef
 import com.logicalladder.ui.viewmodel.SandboxTagKind
 
@@ -155,8 +156,17 @@ fun WatchAndForcePanel(
         }
     }
 
+    val watchMeta = buildString {
+        append("${discreteTagNames.size} tags")
+        val timerCounterCount = snapshot.timers.size + snapshot.counters.size
+        if (timerCounterCount > 0) append(" · $timerCounterCount t/c")
+        if (snapshot.intTags.isNotEmpty()) append(" · ${snapshot.intTags.size} int")
+        if (forcedTags.isNotEmpty()) append(" · ${forcedTags.size} forced")
+    }
+    val watchAccent = if (forcedTags.isNotEmpty()) PanelAmber else IndustrialCyan
+
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(
             width = 1.dp,
@@ -164,49 +174,19 @@ fun WatchAndForcePanel(
         ),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPadding)) {
+            WorkbenchPanelHeader(
+                title = "Watch & force",
+                accent = watchAccent,
+                leadingIcon = Icons.Filled.Visibility,
+                meta = watchMeta
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Visibility,
-                        contentDescription = null,
-                        tint = if (forcedTags.isNotEmpty()) PanelAmber else IndustrialCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "WATCH TABLE & I/O FORCING",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (forcedTags.isNotEmpty()) PanelAmber else IndustrialCyan
-                        )
-                        Text(
-                            text = buildString {
-                                append("${discreteTagNames.size} disc • ${snapshot.timers.size + snapshot.counters.size} tmr/ctr")
-                                if (snapshot.intTags.isNotEmpty()) {
-                                    append(" • ${snapshot.intTags.size} int")
-                                }
-                                append(" • ${forcedTags.size} frc")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelMuted
-                        )
-                    }
-                }
-
                 if (forcedTags.isNotEmpty()) {
                     OutlinedButton(
                         onClick = onClearAllForces,
                         border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.7f)),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("watch_clear_all_forces")
@@ -215,36 +195,37 @@ fun WatchAndForcePanel(
                             imageVector = Icons.Filled.ClearAll,
                             contentDescription = "Clear all I/O forces",
                             tint = PanelAmber,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Clr (${forcedTags.size})",
+                            text = "Clear (${forcedTags.size})",
                             style = MaterialTheme.typography.labelSmall,
                             color = PanelAmber
                         )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
                 }
 
                 IconButton(
                     onClick = { expanded = !expanded },
                     modifier = Modifier
+                        .size(32.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("watch_panel_toggle")
                 ) {
                     Icon(
                         imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                         contentDescription = if (expanded) "Collapse watch table" else "Expand watch table",
-                        tint = SteelMuted
+                        tint = SteelMuted,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
             AnimatedVisibility(visible = expanded) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(top = 10.dp)
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                    modifier = Modifier.padding(top = WorkbenchDensity.PanelContentGap)
                 ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

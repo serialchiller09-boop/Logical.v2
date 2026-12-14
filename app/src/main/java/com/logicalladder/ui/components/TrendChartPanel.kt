@@ -81,6 +81,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -141,85 +142,55 @@ fun TrendChartPanel(
     val inspectedSample = visibleSamples.getOrNull(selectedSampleIndex)
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
         modifier = modifier
             .fillMaxWidth()
             .testTag("trend_chart_panel")
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
             color = GunmetalSurface,
             border = BorderStroke(1.dp, BorderSlate),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(12.dp)
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                modifier = Modifier.padding(WorkbenchDensity.PanelPadding)
             ) {
-                // Header + Controls
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                WorkbenchPanelHeader(
+                    title = "Process trend",
+                    leadingIcon = Icons.Filled.Timeline,
+                    meta = "${visibleSamples.size}/$windowSize · ${numericChannels.size}a/${digitalChannels.size}d"
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Timeline,
-                            contentDescription = null,
-                            tint = IndustrialCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Column {
-                            Text(
-                                text = "LIVE PROCESS TREND",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = IndustrialCyan
-                            )
-                            Text(
-                                text = "${visibleSamples.size}/$windowSize scans • ${numericChannels.size} analog, ${digitalChannels.size} discrete",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SteelMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isFrozen) PanelAmberDim else LogixGreenDim,
-                            border = BorderStroke(1.dp, if (isFrozen) PanelAmber else LogixGreen),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    isFrozen = !isFrozen
-                                    if (!isFrozen) scrubFraction = 1f
-                                }
-                                .testTag("trend_freeze_button")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isFrozen) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                    contentDescription = if (isFrozen) "Resume Trend" else "Freeze Trend",
-                                    tint = if (isFrozen) PanelAmber else LogixGreen,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (isFrozen) "HOLD" else "LIVE",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isFrozen) PanelAmber else LogixGreen
-                                )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isFrozen) PanelAmberDim else LogixGreenDim,
+                        border = BorderStroke(1.dp, if (isFrozen) PanelAmber else LogixGreen),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                isFrozen = !isFrozen
+                                if (!isFrozen) scrubFraction = 1f
                             }
+                            .testTag("trend_freeze_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isFrozen) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                contentDescription = if (isFrozen) "Resume Trend" else "Freeze Trend",
+                                tint = if (isFrozen) PanelAmber else LogixGreen,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isFrozen) "Hold" else "Live",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isFrozen) PanelAmber else LogixGreen
+                            )
                         }
                     }
                 }
@@ -592,7 +563,7 @@ fun PidTuningCard(
             modifier = Modifier.padding(12.dp)
         ) {
             Text(
-                text = "CLOSED-LOOP PID TUNING",
+                text = "PID tuning",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = IndustrialCyan
             )

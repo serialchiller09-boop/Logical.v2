@@ -149,8 +149,6 @@ internal fun KnowledgeBankTemplateStudySheet(
                         modifier = Modifier.padding(11.dp)
                     ) {
                         ExpandableDetailsBlock(
-                            collapsedLabel = "Watch out",
-                            expandedLabel = "Hide tip",
                             fullText = template.commonMistake,
                             accent = PanelAmber
                         )

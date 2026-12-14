@@ -50,6 +50,7 @@ import com.logicalladder.ui.theme.LogixGreen
 import com.logicalladder.ui.theme.ObsidianBg
 import com.logicalladder.ui.theme.OffWhiteText
 import com.logicalladder.ui.theme.PanelAmber
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
 import com.logicalladder.ui.viewmodel.SandboxTagDef
@@ -75,31 +76,29 @@ fun HardwareRackPanel(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                text = "HARDWARE I/O RACK",
-                style = MaterialTheme.typography.labelMedium,
-                color = LogixGreen
-            )
-            Text(
-                text = "${greenLeds.size} Green LEDs • ${amberLeds.size} Amber LEDs • ${pots.size} Analog Out Pots",
-                style = MaterialTheme.typography.bodySmall,
-                color = SteelMuted
+        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPadding)) {
+            WorkbenchPanelHeader(
+                title = "I/O rack",
+                accent = LogixGreen,
+                meta = buildString {
+                    append("${greenLeds.size + amberLeds.size} LEDs")
+                    if (pots.isNotEmpty()) append(" · ${pots.size} pots")
+                }
             )
 
             // Uniform 4-column grid for LEDs (6 Green + 2 Amber = 2 perfectly balanced rows of 4)
             if (allLeds.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(WorkbenchDensity.PanelContentGap))
                 Text(
-                    text = "DISCRETE OUTPUT LEDs",
+                    text = "Output LEDs",
                     style = MaterialTheme.typography.labelSmall,
                     color = SteelMuted
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(WorkbenchDensity.PanelHeaderGap))
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     allLeds.chunked(4).forEach { rowItems ->
@@ -134,9 +133,9 @@ fun HardwareRackPanel(
 
             // Analog Out Potentiometers Bank (side-by-side on wide screens, stacked cleanly on phones)
             if (pots.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(WorkbenchDensity.PanelContentGap))
                 Text(
-                    text = "ANALOG OUTPUT POTENTIOMETERS (0–10 VDC / 4–20 mA)",
+                    text = "Analog pots (0–10 V / 4–20 mA)",
                     style = MaterialTheme.typography.labelSmall,
                     color = IndustrialCyan
                 )

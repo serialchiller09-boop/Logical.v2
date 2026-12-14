@@ -112,6 +112,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -161,61 +162,49 @@ fun LadderCanvasCard(
         label = "dropCardBorder"
     )
 
+    val ladderMeta = if (routineId == LadderProgram.MAIN_ROUTINE_ID) {
+        null
+    } else {
+        activeRoutine?.name ?: routineId
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = if (isDropTargetActive) LogixGreenDim.copy(alpha = 0.25f) else GunmetalSurface,
         border = BorderStroke(if (isDropTargetActive) 2.dp else 1.dp, cardBorderColor)
     ) {
-        Column(modifier = Modifier.padding(9.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)) {
+            WorkbenchPanelHeader(
+                title = program.title,
+                accent = OffWhiteText,
+                meta = ladderMeta
             ) {
-                Text(
-                    text = if (routineId == LadderProgram.MAIN_ROUTINE_ID) {
-                        program.title
-                    } else {
-                        "${program.title} • ${activeRoutine?.name ?: routineId}"
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = OffWhiteText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (validationIssues.isNotEmpty()) {
-                        LadderWarningBadge(
-                            issues = validationIssues,
-                            isExpanded = isWarningOverlayExpanded,
-                            onToggleExpanded = {
-                                isWarningOverlayExpanded = !isWarningOverlayExpanded
-                            }
-                        )
-                    }
-                    if (isDropTargetActive) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = LogixGreen
-                        ) {
-                            Text(
-                                text = "Drop here",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ObsidianBg,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+                if (validationIssues.isNotEmpty()) {
+                    LadderWarningBadge(
+                        issues = validationIssues,
+                        isExpanded = isWarningOverlayExpanded,
+                        onToggleExpanded = {
+                            isWarningOverlayExpanded = !isWarningOverlayExpanded
                         }
+                    )
+                }
+                if (isDropTargetActive) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = LogixGreen
+                    ) {
+                        Text(
+                            text = "Drop here",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianBg,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(WorkbenchDensity.PanelContentGap))
 
             Box {
                 BoxWithConstraints(

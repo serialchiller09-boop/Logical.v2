@@ -83,7 +83,7 @@ import com.logicalladder.plc.MovNode
 import com.logicalladder.plc.OutputInstruction
 import com.logicalladder.plc.XicNode
 import com.logicalladder.plc.XioNode
-import com.logicalladder.ui.components.CompactStatPill
+import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.components.IoControlDeck
 import com.logicalladder.ui.components.LadderCanvasCard
 import com.logicalladder.ui.components.summarizeForScan
@@ -95,14 +95,13 @@ import com.logicalladder.ui.theme.GunmetalSurface
 import com.logicalladder.ui.theme.IndustrialCyan
 import com.logicalladder.ui.theme.IndustrialCyanDim
 import com.logicalladder.ui.theme.LogixGreen
-import com.logicalladder.ui.theme.LogixGreenDim
 import com.logicalladder.ui.theme.ObsidianBg
 import com.logicalladder.ui.theme.OffWhiteText
 import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
-import com.logicalladder.ui.viewmodel.CertGradedQuestionResult
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.CertificationUiState
 import com.logicalladder.ui.viewmodel.CertificationViewModel
 
@@ -127,13 +126,16 @@ internal fun ColumnScope.ActiveCertificationExamContent(
     var movTarget by remember(question.id) { mutableStateOf<Pair<Int, MovNode>?>(null) }
     var mathTarget by remember(question.id) { mutableStateOf<Pair<Int, MathNode>?>(null) }
 
-    // Top Exam Bar with Countdown Timer
+    // Slim exam bar — progress + timer
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .widthIn(max = 640.dp)
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(
+                horizontal = WorkbenchDensity.PanelPaddingCompact,
+                vertical = WorkbenchDensity.PanelHeaderGap
+            )
     ) {
         IconButton(
             onClick = onExitExam,
@@ -143,29 +145,35 @@ internal fun ColumnScope.ActiveCertificationExamContent(
         ) {
             Icon(Icons.Filled.Close, contentDescription = "Abort Exam", tint = OffWhiteText)
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(exam.title, style = MaterialTheme.typography.titleMedium, color = OffWhiteText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = "Question ${state.currentQuestionIndex + 1} of ${exam.questions.size} • ${question.topic}",
-                style = MaterialTheme.typography.labelSmall,
-                color = IndustrialCyan
-            )
-        }
+        Text(
+            text = "${state.currentQuestionIndex + 1}/${exam.questions.size}",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = OffWhiteText,
+            modifier = Modifier.weight(1f)
+        )
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
             color = if (lowTime) FaultRedDim else PanelAmberDim,
             border = BorderStroke(1.dp, if (lowTime) FaultRed else PanelAmber),
             modifier = Modifier.testTag("cert_timer_badge")
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                Icon(Icons.Filled.Timer, contentDescription = "Remaining Time", tint = if (lowTime) FaultRed else PanelAmber, modifier = Modifier.size(16.dp))
+                Icon(
+                    Icons.Filled.Timer,
+                    contentDescription = "Remaining Time",
+                    tint = if (lowTime) FaultRed else PanelAmber,
+                    modifier = Modifier.size(14.dp)
+                )
                 Text(
                     text = timerText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = if (lowTime) FaultRed else PanelAmber
                 )
             }
@@ -179,51 +187,69 @@ internal fun ColumnScope.ActiveCertificationExamContent(
         modifier = Modifier
             .widthIn(max = 640.dp)
             .fillMaxWidth()
-            .padding(horizontal = 14.dp)
-            .height(5.dp)
+            .padding(horizontal = WorkbenchDensity.PanelPadding)
+            .height(4.dp)
     )
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
         modifier = Modifier
             .widthIn(max = 640.dp)
             .weight(1f)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(
+                horizontal = WorkbenchDensity.PanelPadding,
+                vertical = WorkbenchDensity.PanelHeaderGap
+            )
     ) {
-        // Question Prompt Card (zero hints!)
+        // Visual-first prompt: ladder/snippet first; long stems behind Details
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
             color = GunmetalSurface,
             border = BorderStroke(1.dp, BorderSlate),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(14.dp)
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
             ) {
                 Text(
-                    text = if (question is CertPracticalItem) "LIVE LADDER PRACTICAL • PROCTORED" else "TECHNICAL KNOWLEDGE",
+                    text = if (question is CertPracticalItem) "Fix" else "Quiz · ${question.topic}",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = if (question is CertPracticalItem) PanelAmber else IndustrialCyan
                 )
-                Text(question.prompt, style = MaterialTheme.typography.bodyLarge, color = OffWhiteText)
 
                 if (question is CertMcqItem && !question.ladderSnippet.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                         color = ObsidianBg,
-                        border = BorderStroke(1.dp, BorderSlate),
+                        border = BorderStroke(1.dp, LogixGreen.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = question.ladderSnippet,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold
+                            ),
                             color = LogixGreen,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
                         )
                     }
+                }
+
+                Text(
+                    text = summarizeForScan(question.prompt, 110),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OffWhiteText
+                )
+                if (question.prompt.length > 110) {
+                    ExpandableDetailsBlock(
+                        fullText = question.prompt,
+                        collapsedLabel = "Details",
+                        expandedLabel = "Hide Details"
+                    )
                 }
             }
         }
@@ -234,13 +260,13 @@ internal fun ColumnScope.ActiveCertificationExamContent(
                 question.options.forEachIndexed { idx, opt ->
                     val isSelected = chosen == idx
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                         color = if (isSelected) IndustrialCyanDim else ElevatedCard,
                         border = BorderStroke(1.5.dp, if (isSelected) IndustrialCyan else BorderSlate),
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(WorkbenchDensity.PanelCornerCompact))
                             .clickable { viewModel.selectMcqOption(question.id, idx) }
                             .testTag("cert_mcq_option_$idx")
                     ) {
@@ -248,7 +274,10 @@ internal fun ColumnScope.ActiveCertificationExamContent(
                             text = opt,
                             style = MaterialTheme.typography.bodyMedium,
                             color = OffWhiteText,
-                            modifier = Modifier.padding(14.dp)
+                            modifier = Modifier.padding(
+                                horizontal = WorkbenchDensity.PanelPadding,
+                                vertical = WorkbenchDensity.PanelPaddingCompact
+                            )
                         )
                     }
                 }
@@ -261,14 +290,15 @@ internal fun ColumnScope.ActiveCertificationExamContent(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Tap any instruction on the ladder to edit", style = MaterialTheme.typography.labelSmall, color = SteelMuted)
+                    Text("Tap rung to edit", style = MaterialTheme.typography.labelSmall, color = SteelMuted)
                     OutlinedButton(
                         onClick = { viewModel.resetPracticalProgram(question.id) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset Fault")
+                        Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
+                        Text("Reset")
                     }
                 }
 
@@ -280,7 +310,8 @@ internal fun ColumnScope.ActiveCertificationExamContent(
                     onNodeClick = { rungIdx, node ->
                         selectedPracticalRung = rungIdx
                         tappedNode = rungIdx to node
-                    }
+                    },
+                    compact = true
                 )
 
                 if (state.analogValues.isNotEmpty() || state.plcSnapshot.intTags.isNotEmpty()) {
@@ -337,11 +368,14 @@ internal fun ColumnScope.ActiveCertificationExamContent(
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(
+                    horizontal = WorkbenchDensity.PanelPadding,
+                    vertical = WorkbenchDensity.PanelPaddingCompact
+                )
         ) {
             OutlinedButton(
                 onClick = viewModel::previousQuestion,
@@ -350,7 +384,7 @@ internal fun ColumnScope.ActiveCertificationExamContent(
                     .weight(1f)
                     .minimumInteractiveComponentSize()
             ) {
-                Text("Previous")
+                Text("Back")
             }
             if (state.currentQuestionIndex < exam.questions.lastIndex) {
                 Button(
@@ -372,7 +406,7 @@ internal fun ColumnScope.ActiveCertificationExamContent(
                         .minimumInteractiveComponentSize()
                         .testTag("cert_submit_button")
                 ) {
-                    Text("Submit Exam", fontWeight = FontWeight.Bold)
+                    Text("Submit", fontWeight = FontWeight.Bold)
                 }
             }
         }

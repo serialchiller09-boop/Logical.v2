@@ -34,63 +34,30 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.WorkspacePremium
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.logicalladder.data.curriculum.CertMcqItem
 import com.logicalladder.data.curriculum.CertPracticalItem
-import com.logicalladder.data.curriculum.CertificationExamSpec
 import com.logicalladder.data.local.ExamAttemptEntity
-import com.logicalladder.plc.EquNode
-import com.logicalladder.plc.GrtNode
-import com.logicalladder.plc.LadderNode
-import com.logicalladder.plc.LesNode
-import com.logicalladder.plc.LimNode
-import com.logicalladder.plc.MathNode
-import com.logicalladder.plc.MathOp
-import com.logicalladder.plc.MovNode
-import com.logicalladder.plc.OutputInstruction
-import com.logicalladder.plc.XicNode
-import com.logicalladder.plc.XioNode
 import com.logicalladder.ui.components.CompactStatPill
-import com.logicalladder.ui.components.IoControlDeck
-import com.logicalladder.ui.components.LadderCanvasCard
-import com.logicalladder.ui.components.summarizeForScan
+import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.theme.BorderSlate
 import com.logicalladder.ui.theme.ElevatedCard
-import com.logicalladder.ui.theme.FaultRed
-import com.logicalladder.ui.theme.FaultRedDim
 import com.logicalladder.ui.theme.GunmetalSurface
 import com.logicalladder.ui.theme.IndustrialCyan
 import com.logicalladder.ui.theme.IndustrialCyanDim
@@ -100,11 +67,8 @@ import com.logicalladder.ui.theme.ObsidianBg
 import com.logicalladder.ui.theme.OffWhiteText
 import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
-import com.logicalladder.ui.theme.RecessedRail
-import com.logicalladder.ui.theme.SteelMuted
-import com.logicalladder.ui.viewmodel.CertGradedQuestionResult
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.CertificationUiState
-import com.logicalladder.ui.viewmodel.CertificationViewModel
 
 @Composable
 internal fun CertificationHubContent(
@@ -121,7 +85,10 @@ internal fun CertificationHubContent(
         modifier = Modifier
             .widthIn(max = 640.dp)
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(
+                horizontal = WorkbenchDensity.PanelPaddingCompact,
+                vertical = WorkbenchDensity.PanelHeaderGap
+            )
     ) {
         IconButton(
             onClick = onBack,
@@ -131,31 +98,36 @@ internal fun CertificationHubContent(
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OffWhiteText)
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Technician Certifications", style = MaterialTheme.typography.titleLarge, color = OffWhiteText)
-            Text("Timed proctored • No hints", style = MaterialTheme.typography.bodySmall, color = SteelMuted)
-        }
+        Text(
+            text = "Certifications",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = OffWhiteText,
+            modifier = Modifier.weight(1f)
+        )
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
             color = if (passedIds.size == state.exams.size) LogixGreenDim else PanelAmberDim,
             border = BorderStroke(1.dp, if (passedIds.size == state.exams.size) LogixGreen else PanelAmber)
         ) {
             Text(
-                text = "${passedIds.size}/${state.exams.size} Passed",
-                style = MaterialTheme.typography.labelMedium,
+                text = "${passedIds.size}/${state.exams.size}",
+                style = MaterialTheme.typography.labelSmall,
                 color = if (passedIds.size == state.exams.size) LogixGreen else PanelAmber,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
         modifier = Modifier
             .widthIn(max = 640.dp)
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(
+                horizontal = WorkbenchDensity.PanelPadding,
+                vertical = WorkbenchDensity.PanelHeaderGap
+            )
     ) {
         state.exams.forEach { exam ->
             val bestScore = state.attemptHistory
@@ -166,7 +138,7 @@ internal fun CertificationHubContent(
             val mcqCount = exam.questions.count { it is CertMcqItem }
 
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
                 color = GunmetalSurface,
                 border = BorderStroke(
                     1.dp,
@@ -175,8 +147,8 @@ internal fun CertificationHubContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                    modifier = Modifier.padding(WorkbenchDensity.PanelPadding)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -189,32 +161,25 @@ internal fun CertificationHubContent(
                             color = if (isPassed) LogixGreen else IndustrialCyan
                         )
                         if (isPassed) {
-                            Surface(shape = RoundedCornerShape(6.dp), color = LogixGreenDim) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Icon(Icons.Filled.Verified, contentDescription = null, tint = LogixGreen, modifier = Modifier.size(14.dp))
-                                    Text("CERTIFIED", style = MaterialTheme.typography.labelSmall, color = LogixGreen)
-                                }
-                            }
+                            Text("Passed", style = MaterialTheme.typography.labelSmall, color = LogixGreen)
                         } else if (bestScore != null) {
-                            Text("Best: $bestScore%", style = MaterialTheme.typography.labelSmall, color = PanelAmber)
+                            Text("Best $bestScore%", style = MaterialTheme.typography.labelSmall, color = PanelAmber)
                         }
                     }
 
-                    Text(exam.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = OffWhiteText)
                     Text(
-                        text = summarizeForScan(exam.description, 84),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SteelMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = exam.title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = OffWhiteText
+                    )
+                    ExpandableDetailsBlock(
+                        fullText = exam.description,
+                        collapsedLabel = "Details",
+                        expandedLabel = "Hide Details"
                     )
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CompactStatPill(
@@ -223,17 +188,17 @@ internal fun CertificationHubContent(
                             containerColor = PanelAmberDim
                         )
                         CompactStatPill(
-                            label = "$mcqCount MCQ + $practicalCount Fix",
+                            label = "$mcqCount + $practicalCount",
                             accent = IndustrialCyan,
                             containerColor = IndustrialCyanDim
                         )
                         CompactStatPill(
-                            label = "Pass ${exam.passingPercent}%",
+                            label = "${exam.passingPercent}%",
                             accent = LogixGreen,
                             containerColor = LogixGreenDim
                         )
                         CompactStatPill(
-                            label = "+${exam.xpReward} XP",
+                            label = "+${exam.xpReward}",
                             accent = LogixGreen,
                             containerColor = LogixGreenDim
                         )
@@ -245,16 +210,17 @@ internal fun CertificationHubContent(
                             containerColor = if (isPassed) IndustrialCyan else LogixGreen,
                             contentColor = ObsidianBg
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+                        contentPadding = PaddingValues(vertical = 10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .testTag("start_exam_${exam.id}")
                     ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(WorkbenchDensity.PanelContentGap))
                         Text(
-                            text = if (isPassed) "Retake Timed Exam" else "Begin Timed Exam",
+                            text = if (isPassed) "Retake" else "Start",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -265,24 +231,24 @@ internal fun CertificationHubContent(
         if (state.attemptHistory.isNotEmpty()) {
             RecentExamHistoryCard(attempts = state.attemptHistory.take(5))
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(WorkbenchDensity.PanelPadding))
     }
 }
 
 @Composable
 internal fun RecentExamHistoryCard(attempts: List<ExamAttemptEntity>) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
         color = ElevatedCard,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(12.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
         ) {
             Text(
-                text = "RECENT EXAM ATTEMPTS",
+                text = "Recent",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = IndustrialCyan
             )
@@ -301,9 +267,9 @@ internal fun RecentExamHistoryCard(attempts: List<ExamAttemptEntity>) {
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "${attempt.scorePercent}% (${attempt.correctCount}/${attempt.totalCount}) • ${if (attempt.passed) "PASS" else "FAIL"}",
+                        text = "${attempt.scorePercent}% · ${if (attempt.passed) "Pass" else "Miss"}",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = if (attempt.passed) LogixGreen else FaultRed
+                        color = if (attempt.passed) LogixGreen else PanelAmber
                     )
                 }
             }

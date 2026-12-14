@@ -83,28 +83,20 @@ import com.logicalladder.plc.MovNode
 import com.logicalladder.plc.OutputInstruction
 import com.logicalladder.plc.XicNode
 import com.logicalladder.plc.XioNode
-import com.logicalladder.ui.components.CompactStatPill
-import com.logicalladder.ui.components.IoControlDeck
-import com.logicalladder.ui.components.LadderCanvasCard
+import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.components.summarizeForScan
 import com.logicalladder.ui.theme.BorderSlate
-import com.logicalladder.ui.theme.ElevatedCard
-import com.logicalladder.ui.theme.FaultRed
-import com.logicalladder.ui.theme.FaultRedDim
 import com.logicalladder.ui.theme.GunmetalSurface
 import com.logicalladder.ui.theme.IndustrialCyan
-import com.logicalladder.ui.theme.IndustrialCyanDim
 import com.logicalladder.ui.theme.LogixGreen
 import com.logicalladder.ui.theme.LogixGreenDim
 import com.logicalladder.ui.theme.ObsidianBg
 import com.logicalladder.ui.theme.OffWhiteText
 import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
-import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.CertGradedQuestionResult
-import com.logicalladder.ui.viewmodel.CertificationUiState
-import com.logicalladder.ui.viewmodel.CertificationViewModel
 
 @Composable
 internal fun CertificationResultsContent(
@@ -119,50 +111,56 @@ internal fun CertificationResultsContent(
     onOpenLesson: (String) -> Unit = {},
     onOpenMemory: () -> Unit = {}
 ) {
+    val missAccent = PanelAmber
+    val missContainer = PanelAmberDim
+
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
         modifier = Modifier
             .widthIn(max = 640.dp)
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(
+                horizontal = WorkbenchDensity.PanelPadding,
+                vertical = WorkbenchDensity.PanelPaddingCompact
+            )
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = if (passed) LogixGreenDim else FaultRedDim,
-            border = BorderStroke(1.5.dp, if (passed) LogixGreen else FaultRed),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
+            color = if (passed) LogixGreenDim else missContainer,
+            border = BorderStroke(1.5.dp, if (passed) LogixGreen else missAccent),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("cert_result_banner")
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(18.dp)
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                modifier = Modifier.padding(WorkbenchDensity.PanelPadding)
             ) {
                 Icon(
                     imageVector = if (passed) Icons.Filled.WorkspacePremium else Icons.Filled.Close,
                     contentDescription = null,
-                    tint = if (passed) LogixGreen else FaultRed,
-                    modifier = Modifier.size(40.dp)
+                    tint = if (passed) LogixGreen else missAccent,
+                    modifier = Modifier.size(32.dp)
                 )
                 Text(
                     text = when {
-                        passed -> "CERTIFICATION PASSED"
-                        timedOut -> "TIME EXPIRED — NOT CERTIFIED"
-                        else -> "SCORE BELOW PASSING (${exam.passingPercent}%)"
+                        passed -> "Passed"
+                        timedOut -> "Time’s up"
+                        else -> "Below ${exam.passingPercent}%"
                     },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (passed) LogixGreen else FaultRed
+                    color = if (passed) LogixGreen else missAccent
                 )
                 Text(
-                    text = "$scorePercent% ($correctCount/${gradedResults.size} Correct)",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
+                    text = "$scorePercent% · $correctCount/${gradedResults.size}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
                     color = OffWhiteText
                 )
                 if (passed) {
                     Text(
-                        text = "${exam.title} recorded (+${exam.xpReward} XP)",
+                        text = "+${exam.xpReward} XP",
                         style = MaterialTheme.typography.labelMedium,
                         color = LogixGreen
                     )
@@ -171,45 +169,51 @@ internal fun CertificationResultsContent(
         }
 
         gradedResults.forEachIndexed { idx, item ->
+            val border = if (item.passed) LogixGreen.copy(alpha = 0.5f) else missAccent.copy(alpha = 0.55f)
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                 color = GunmetalSurface,
-                border = BorderStroke(1.dp, if (item.passed) LogixGreen.copy(alpha = 0.5f) else FaultRed.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                    modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap)
                     ) {
                         Icon(
                             imageVector = if (item.passed) Icons.Filled.CheckCircle else Icons.Filled.Close,
                             contentDescription = null,
-                            tint = if (item.passed) LogixGreen else FaultRed,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (item.passed) LogixGreen else missAccent,
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Q${idx + 1} • ${item.question.topic}",
+                            text = "Q${idx + 1} · ${item.question.topic}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = OffWhiteText
                         )
                     }
-                    Text(item.question.prompt, style = MaterialTheme.typography.bodySmall, color = SteelMuted)
-                    Text("Your response: ${item.candidateSummary}", style = MaterialTheme.typography.labelSmall, color = if (item.passed) LogixGreen else PanelAmber)
-                    Text(item.question.explanation, style = MaterialTheme.typography.bodySmall, color = OffWhiteText)
+                    Text(
+                        text = summarizeForScan(item.question.prompt, 96),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SteelMuted
+                    )
+                    Text(
+                        text = item.candidateSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (item.passed) LogixGreen else missAccent
+                    )
+                    ExpandableDetailsBlock(
+                        fullText = item.question.explanation,
+                        accent = if (item.passed) IndustrialCyan else missAccent
+                    )
                     if (!item.passed && item.reviewTargets.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Revisit",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PanelAmber
-                        )
                         item.reviewTargets.forEach { target ->
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -251,25 +255,28 @@ internal fun CertificationResultsContent(
                     .minimumInteractiveComponentSize()
                     .testTag("cert_open_memory_from_results")
             ) {
-                Text("Practice missed concepts")
+                Text("Open Drills")
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             OutlinedButton(
                 onClick = onRetry,
                 modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
             ) {
-                Text("Retake Exam")
+                Text("Retake")
             }
             Button(
                 onClick = onBackToHub,
                 colors = ButtonDefaults.buttonColors(containerColor = IndustrialCyan, contentColor = ObsidianBg),
                 modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
             ) {
-                Text("Back to Hub", fontWeight = FontWeight.Bold)
+                Text("Hub", fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(WorkbenchDensity.PanelPadding))
     }
 }

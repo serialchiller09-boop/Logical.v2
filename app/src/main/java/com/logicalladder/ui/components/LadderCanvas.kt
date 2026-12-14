@@ -199,16 +199,18 @@ fun LadderCanvasCard(
                             }
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (isDropTargetActive) LogixGreen else LogixGreenDim
-                    ) {
-                        Text(
-                            text = if (isDropTargetActive) "DROP PATTERN HERE" else "LIVE FLOW",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isDropTargetActive) ObsidianBg else LogixGreen,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                    if (isDropTargetActive) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = LogixGreen
+                        ) {
+                            Text(
+                                text = "Drop here",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ObsidianBg,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -243,29 +245,6 @@ fun LadderCanvasCard(
                                 .width(IntrinsicSize.Max)
                                 .widthIn(min = minCanvasWidth)
                         ) {
-                            // L1 / L2 Rail Header Bar
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "L1 (+24V)",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = LogixGreen
-                                )
-                                Text(
-                                    text = "POWER FLOW BUS",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    color = SteelMuted
-                                )
-                                Text(
-                                    text = "L2 (COM)",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = SteelMuted
-                                )
-                            }
-
                             displayRungs.forEach { rung ->
                                 val rungIssues = validationIssues.filter {
                                     rung.index in it.rungIndices
@@ -455,15 +434,17 @@ private fun RungRow(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = rung.comment,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SteelMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = maxCommentWidth)
-                )
+                if (rung.comment.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = rung.comment,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SteelMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = maxCommentWidth)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -473,7 +454,7 @@ private fun RungRow(
                 border = BorderStroke(1.dp, if (rungTrue) LogixGreen.copy(alpha = 0.6f) else BorderSlate)
             ) {
                 Text(
-                    text = if (rungTrue) "RUNG TRUE" else "BLOCKED",
+                    text = if (rungTrue) "True" else "Open",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
                     color = if (rungTrue) LogixGreen else SteelMuted,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

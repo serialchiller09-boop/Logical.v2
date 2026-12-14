@@ -4,13 +4,13 @@ internal object CurriculumConceptReferencesPart2 {
     val conceptReferences: List<ConceptReference> = listOf(
         ConceptReference(
             id = "scan_cycle",
-            mnemonic = "SCAN",
+            mnemonic = "Scan",
             fullName = "PLC Scan Cycle",
             category = ConceptCategory.ARCHITECTURE,
-            symbolDiagram = "Input Scan → Logic Scan (L→R, T→B) → Output Scan",
-            summary = "Continuous deterministic execution loop running every few milliseconds inside Rockwell Logix controllers.",
-            scanBehavior = "Reads all input tags first, evaluates rungs sequentially from Rung 0 downward, then writes physical outputs.",
-            commonPitfall = "Assuming ladder rungs execute simultaneously like hardwired relays—rung order determines which coil wins.",
+            symbolDiagram = "Read inputs → Solve rungs → Write outputs",
+            summary = "The loop a PLC repeats: read inputs, solve the ladder, write outputs.",
+            scanBehavior = "Each pass reads inputs first, solves rungs from top to bottom, then writes outputs.",
+            commonPitfall = "Rungs do not all switch at once—order matters, and the last coil that writes a tag wins.",
             benchTemplateId = "bench_seal_in"
         ),
         ConceptReference(

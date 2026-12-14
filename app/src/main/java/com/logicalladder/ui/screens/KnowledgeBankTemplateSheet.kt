@@ -80,7 +80,6 @@ import com.logicalladder.ui.theme.BorderSlate
 import com.logicalladder.ui.theme.ElevatedCard
 import com.logicalladder.ui.theme.GunmetalSurface
 import com.logicalladder.ui.theme.IndustrialCyan
-import com.logicalladder.ui.theme.IndustrialCyanDim
 import com.logicalladder.ui.theme.LogixGreen
 import com.logicalladder.ui.theme.LogixGreenDim
 import com.logicalladder.ui.theme.ObsidianBg
@@ -121,41 +120,14 @@ internal fun KnowledgeBankTemplateStudySheet(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = IndustrialCyanDim) {
-                            Text(
-                                text = template.shortCode,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = IndustrialCyan,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = template.title,
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = OffWhiteText
-                            )
-                            Text(
-                                text = "${template.difficulty} • ${template.program.rungs.size} Rungs",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SteelMuted
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = template.title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = OffWhiteText
+                )
 
                 Text(
-                    text = summarizeForScan(template.summary, 110),
+                    text = summarizeForScan(template.summary, 90),
                     style = MaterialTheme.typography.bodySmall,
                     color = SteelMuted
                 )
@@ -172,17 +144,15 @@ internal fun KnowledgeBankTemplateStudySheet(
                     border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(11.dp)) {
-                        Text(
-                            text = "Watch Out",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = PanelAmber
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = summarizeForScan(template.commonMistake, 120),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OffWhiteText
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(11.dp)
+                    ) {
+                        ExpandableDetailsBlock(
+                            collapsedLabel = "Watch out",
+                            expandedLabel = "Hide tip",
+                            fullText = template.commonMistake,
+                            accent = PanelAmber
                         )
                     }
                 }

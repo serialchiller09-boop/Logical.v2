@@ -3,7 +3,6 @@ package com.logicalladder.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material3.Button
@@ -44,9 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,15 +60,10 @@ import com.logicalladder.ui.components.MachineVisualizerCard
 import com.logicalladder.ui.components.RecallQuizFeedbackCard
 import com.logicalladder.ui.components.RecallQuizOptionList
 import com.logicalladder.ui.components.RecallQuizVisualPrompt
-import com.logicalladder.ui.components.ScannableBulletList
 import com.logicalladder.ui.components.VisualCueStrip
 import com.logicalladder.ui.components.extractBulletPoints
-import com.logicalladder.ui.components.summarizeForScan
 import com.logicalladder.ui.components.visualSchematicForBadge
 import com.logicalladder.ui.theme.BorderSlate
-import com.logicalladder.ui.theme.ElevatedCard
-import com.logicalladder.ui.theme.FaultRed
-import com.logicalladder.ui.theme.FaultRedDim
 import com.logicalladder.ui.theme.GunmetalSurface
 import com.logicalladder.ui.theme.IndustrialCyan
 import com.logicalladder.ui.theme.IndustrialCyanDim
@@ -85,6 +75,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.LessonViewModel
 
 @Composable
@@ -110,7 +101,7 @@ fun LessonScreen(
             modifier = modifier.fillMaxSize().background(ObsidianBg),
             contentAlignment = Alignment.Center
         ) {
-            Text("Loading module...", color = SteelMuted)
+            Text("Loading…", color = SteelMuted)
         }
         return
     }
@@ -131,18 +122,21 @@ fun LessonScreen(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxSize()
-                    .padding(20.dp)
+                    .padding(WorkbenchDensity.PanelPadding)
             )
             return@Column
         }
 
-        // Top Bar & Segmented Progress
+        // Slim top bar — progress segments only (no stacked titles)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(
+                    horizontal = WorkbenchDensity.PanelPadding,
+                    vertical = WorkbenchDensity.PanelHeaderGap
+                )
         ) {
             IconButton(
                 onClick = onClose,
@@ -156,9 +150,9 @@ fun LessonScreen(
                     tint = SteelMuted
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(WorkbenchDensity.PanelHeaderGap))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
                 modifier = Modifier.weight(1f)
             ) {
                 node.steps.forEachIndexed { idx, _ ->
@@ -170,16 +164,16 @@ fun LessonScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(6.dp)
+                            .height(5.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(segColor)
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(WorkbenchDensity.PanelContentGap))
             Text(
                 text = "${state.currentStepIndex + 1}/${node.steps.size}",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = SteelMuted
             )
         }
@@ -192,15 +186,12 @@ fun LessonScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(
+                    horizontal = WorkbenchDensity.PanelPadding,
+                    vertical = WorkbenchDensity.PanelHeaderGap
+                ),
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap)
         ) {
-            Text(
-                text = node.title,
-                style = MaterialTheme.typography.labelMedium,
-                color = IndustrialCyan
-            )
-
             when (step) {
                 is ConceptCardStep -> ConceptStepView(step = step)
                 is InteractiveLabStep -> {
@@ -225,7 +216,7 @@ fun LessonScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(WorkbenchDensity.PanelContentGap))
         }
 
         // Bottom Primary Action Bar
@@ -242,7 +233,10 @@ fun LessonScreen(
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                modifier = Modifier.padding(
+                    horizontal = WorkbenchDensity.PanelPadding,
+                    vertical = WorkbenchDensity.PanelPaddingCompact
+                )
             ) {
                 if (step is RecallQuizStep && !state.isQuizSubmitted) {
                     Button(
@@ -252,8 +246,8 @@ fun LessonScreen(
                             containerColor = IndustrialCyan,
                             contentColor = ObsidianBg
                         ),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(vertical = 14.dp),
+                        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
+                        contentPadding = PaddingValues(vertical = 12.dp),
                         modifier = Modifier
                             .widthIn(max = 600.dp)
                             .fillMaxWidth()
@@ -261,8 +255,8 @@ fun LessonScreen(
                             .testTag("verify_quiz_button")
                     ) {
                         Text(
-                            text = "Verify Logic",
-                            style = MaterialTheme.typography.titleMedium
+                            text = "Check answer",
+                            style = MaterialTheme.typography.titleSmall
                         )
                     }
                 } else {
@@ -276,8 +270,8 @@ fun LessonScreen(
                             disabledContainerColor = RecessedRail,
                             disabledContentColor = SteelMuted
                         ),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(vertical = 14.dp),
+                        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
+                        contentPadding = PaddingValues(vertical = 12.dp),
                         modifier = Modifier
                             .widthIn(max = 600.dp)
                             .fillMaxWidth()
@@ -286,11 +280,11 @@ fun LessonScreen(
                     ) {
                         Text(
                             text = when {
-                                step is InteractiveLabStep && !canProceed -> "Complete Lab Goal Above"
-                                isLast -> "Complete Module (+${node.xpReward} XP)"
+                                step is InteractiveLabStep && !canProceed -> "Finish the goal above"
+                                isLast -> "Done (+${node.xpReward} XP)"
                                 else -> "Continue"
                             },
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleSmall
                         )
                     }
                 }
@@ -308,40 +302,48 @@ private fun ConceptStepView(step: ConceptCardStep) {
             PlcScanEngine(prog, emptyList()).stepScan(0L)
         }
     }
-    val tipShort = remember(step.tipBody) { summarizeForScan(step.tipBody, maxLength = 104) }
+    val detailsBody = remember(step.id, step.body, keyBullets) {
+        buildString {
+            if (keyBullets.isNotEmpty()) {
+                keyBullets.forEach { append("• ").append(it).append('\n') }
+                append('\n')
+            }
+            append(step.body.trim())
+        }.trim()
+    }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(16.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(6.dp),
                     color = IndustrialCyanDim
                 ) {
                     Text(
                         text = step.mnemonicBadge,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = IndustrialCyan,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+                Text(
+                    text = step.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = OffWhiteText,
+                    modifier = Modifier.weight(1f)
+                )
             }
-
-            Text(
-                text = step.title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = OffWhiteText
-            )
 
             // Visual schematic or live ladder preview first
             if (step.previewProgram != null && previewSnapshot != null) {
@@ -353,67 +355,45 @@ private fun ConceptStepView(step: ConceptCardStep) {
                 VisualCueStrip(cueText = schematicCue)
             }
 
-            // Concise scannable takeaways instead of paragraph wall
-            ScannableBulletList(
-                bullets = keyBullets,
-                accent = IndustrialCyan
-            )
-
-            if (step.body.length > 130) {
-                ExpandableDetailsBlock(
-                    fullText = step.body
+            // Instructional copy behind Details — one short takeaway line stays visible
+            if (keyBullets.isNotEmpty()) {
+                Text(
+                    text = keyBullets.first(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OffWhiteText.copy(alpha = 0.92f)
                 )
             }
+
+            ExpandableDetailsBlock(
+                fullText = detailsBody,
+                collapsedLabel = "Details",
+                expandedLabel = "Hide Details"
+            )
         }
     }
 
+    // Field tip — title only; prose behind Details
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = PanelAmberDim.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+        color = PanelAmberDim.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(14.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
         ) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .background(PanelAmber.copy(alpha = 0.16f), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lightbulb,
-                        contentDescription = "Field Tip",
-                        tint = PanelAmber,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = step.tipTitle,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = PanelAmber
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = tipShort,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OffWhiteText.copy(alpha = 0.92f)
-                    )
-                }
-            }
-            if (tipShort != step.tipBody.trim()) {
-                ExpandableDetailsBlock(
-                    fullText = step.tipBody,
-                    accent = PanelAmber
-                )
-            }
+            Text(
+                text = step.tipTitle,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = PanelAmber
+            )
+            ExpandableDetailsBlock(
+                fullText = step.tipBody,
+                accent = PanelAmber,
+                collapsedLabel = "Details",
+                expandedLabel = "Hide Details"
+            )
         }
     }
 }
@@ -429,89 +409,40 @@ private fun InteractiveLabView(
     onSetAnalog: (String, Int) -> Unit,
     onReset: () -> Unit
 ) {
-    var showInstructions by remember(step.id) { mutableStateOf(false) }
+    // Compact title + goal — visuals dominate below
+    Text(
+        text = step.title,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = OffWhiteText
+    )
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = step.title,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = OffWhiteText,
-            modifier = Modifier.weight(1f)
-        )
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = if (showInstructions) IndustrialCyanDim else RecessedRail,
-            border = BorderStroke(1.dp, if (showInstructions) IndustrialCyan else BorderSlate),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { showInstructions = !showInstructions }
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.HelpOutline,
-                    contentDescription = "Toggle step instructions",
-                    tint = IndustrialCyan,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = if (showInstructions) "Hide Steps" else "Steps",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = IndustrialCyan
-                )
-            }
-        }
-    }
-
-    AnimatedVisibility(visible = showInstructions) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = GunmetalSurface,
-            border = BorderStroke(1.dp, BorderSlate),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = step.instructionPrompt,
-                style = MaterialTheme.typography.bodySmall,
-                color = SteelMuted,
-                modifier = Modifier.padding(10.dp)
-            )
-        }
-    }
-
-    // Compact Objective Status Pill
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isObjectiveMet) LogixGreenDim else PanelAmberDim.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, if (isObjectiveMet) LogixGreen else PanelAmber.copy(alpha = 0.6f)),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+        color = if (isObjectiveMet) LogixGreenDim else PanelAmberDim.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, if (isObjectiveMet) LogixGreen else PanelAmber.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+            modifier = Modifier.padding(
+                horizontal = WorkbenchDensity.PanelPaddingCompact,
+                vertical = WorkbenchDensity.PanelHeaderGap + 2.dp
+            )
         ) {
             Icon(
                 imageVector = if (isObjectiveMet) Icons.Filled.CheckCircle else Icons.Filled.PlayArrow,
                 contentDescription = "Objective Status",
                 tint = if (isObjectiveMet) LogixGreen else PanelAmber,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(WorkbenchDensity.PanelContentGap))
             Text(
                 text = if (isObjectiveMet) {
-                    "Verified: ${step.objectiveSummary}"
+                    "Done: ${step.objectiveSummary}"
                 } else {
                     "Goal: ${step.objectiveSummary}"
                 },
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 color = if (isObjectiveMet) LogixGreen else OffWhiteText
             )
         }
@@ -529,18 +460,18 @@ private fun InteractiveLabView(
 
     if (step.program.initialAnalogTags.isNotEmpty() || snapshot.intTags.isNotEmpty()) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
             color = GunmetalSurface,
             border = BorderStroke(1.dp, BorderSlate),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(12.dp)
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
             ) {
                 if (step.program.initialAnalogTags.isNotEmpty()) {
                     Text(
-                        text = "ANALOG POTENTIOMETER INPUTS",
+                        text = "Analog inputs",
                         style = MaterialTheme.typography.labelSmall,
                         color = IndustrialCyan
                     )
@@ -579,6 +510,12 @@ private fun InteractiveLabView(
         onSetInput = onSetInput,
         onPulseInput = onPulseInput,
         onResetPlc = onReset
+    )
+
+    ExpandableDetailsBlock(
+        fullText = step.instructionPrompt,
+        collapsedLabel = "Details",
+        expandedLabel = "Hide Details"
     )
 }
 
@@ -636,85 +573,85 @@ private fun LessonCompletionView(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(84.dp)
+                .size(64.dp)
                 .background(LogixGreenDim, CircleShape)
         ) {
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
                 contentDescription = "Module Completed",
                 tint = LogixGreen,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(36.dp)
             )
         }
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(WorkbenchDensity.PanelPadding))
         Text(
-            text = "Module Complete",
-            style = MaterialTheme.typography.headlineMedium,
+            text = "Complete",
+            style = MaterialTheme.typography.headlineSmall,
             color = OffWhiteText
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(WorkbenchDensity.PanelHeaderGap))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             color = IndustrialCyan
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(WorkbenchDensity.PanelPadding))
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
             color = GunmetalSurface,
             border = BorderStroke(1.dp, BorderSlate),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(WorkbenchDensity.PanelPadding),
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Bolt, contentDescription = null, tint = LogixGreen)
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Icon(Icons.Filled.Bolt, contentDescription = null, tint = LogixGreen, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(WorkbenchDensity.PanelContentGap))
                     Text(
-                        text = "+$xpReward XP Earned",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        text = "+$xpReward XP",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = LogixGreen
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Quiz, contentDescription = null, tint = IndustrialCyan)
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Icon(Icons.Filled.Quiz, contentDescription = null, tint = IndustrialCyan, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(WorkbenchDensity.PanelContentGap))
                     Text(
-                        text = "Skills ready in Drills",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Ready in Drills",
+                        style = MaterialTheme.typography.bodySmall,
                         color = OffWhiteText
                     )
                 }
                 if (unlockedNextTitle != null) {
                     Text(
-                        text = "Unlocked Next: $unlockedNextTitle",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Next: $unlockedNextTitle",
+                        style = MaterialTheme.typography.bodySmall,
                         color = PanelAmber
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(WorkbenchDensity.PanelPadding))
         Button(
             onClick = onDone,
             colors = ButtonDefaults.buttonColors(
                 containerColor = LogixGreen,
                 contentColor = ObsidianBg
             ),
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(vertical = 14.dp),
+            shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
+            contentPadding = PaddingValues(vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .minimumInteractiveComponentSize()
                 .testTag("lesson_done_button")
         ) {
             Text(
-                text = "Return to Pathway",
-                style = MaterialTheme.typography.titleMedium
+                text = "Back to Missions",
+                style = MaterialTheme.typography.titleSmall
             )
         }
     }

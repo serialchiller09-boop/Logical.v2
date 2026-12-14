@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
@@ -67,12 +66,12 @@ import com.logicalladder.data.curriculum.PathwayTheme
 import com.logicalladder.data.curriculum.TroubleshootingCatalog
 import com.logicalladder.data.local.NodeProgressEntity
 import com.logicalladder.plc.TechnicianRankCatalog
+import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.components.summarizeForScan
 import com.logicalladder.ui.theme.BorderSlate
 import com.logicalladder.ui.theme.ElevatedCard
 import com.logicalladder.ui.theme.GunmetalSurface
 import com.logicalladder.ui.theme.IndustrialCyan
-import com.logicalladder.ui.theme.IndustrialCyanDim
 import com.logicalladder.ui.theme.LogixGreen
 import com.logicalladder.ui.theme.LogixGreenDim
 import com.logicalladder.ui.theme.ObsidianBg
@@ -81,6 +80,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.MainUiState
 import com.logicalladder.ui.viewmodel.MemoryShieldConceptItem
 import com.logicalladder.ui.viewmodel.ProgressNextAction
@@ -130,20 +130,25 @@ fun PathwayScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(
+                horizontal = WorkbenchDensity.PanelPadding,
+                vertical = WorkbenchDensity.PanelPaddingCompact
+            ),
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize()
         ) {
             item {
-                Column(modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                ) {
                     TopTelemetryHeader(
                         streakDays = uiState.userStats.currentStreakDays,
                         totalXp = uiState.userStats.totalXp,
                         completedCount = uiState.userStats.completedLessonsCount,
                         totalNodes = uiState.pathways.sumOf { it.nodes.size }
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                     NextShiftMissionHeroCard(
                         nextNode = nextMissionNode,
                         solvedChallenges = solvedChallenges,
@@ -152,28 +157,23 @@ fun PathwayScreen(
                         onOpenTroubleshooting = onOpenTroubleshooting,
                         onOpenMemory = onOpenMemoryTab
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    ProgressFeedbackCard(
+                    HubShortcutsRow(
+                        solvedCount = solvedChallenges,
+                        totalCount = totalChallenges,
+                        dueCount = uiState.dueConceptsCount,
+                        shieldPercent = uiState.overallShieldPercent,
+                        passedCount = passedExamsCount,
+                        totalExams = totalExamsCount,
+                        onOpenTroubleshooting = onOpenTroubleshooting,
+                        onOpenMemory = onOpenMemoryTab,
+                        onOpenCertification = onOpenCertification
+                    )
+                    DueDrillsStrip(
                         dueConcepts = uiState.dueConcepts,
                         nextActions = uiState.nextPracticeActions,
                         onOpenMemory = onOpenMemoryTab,
                         onOpenLesson = onOpenLesson,
                         onOpenTroubleshooting = onOpenTroubleshooting,
-                        onOpenCertification = onOpenCertification
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    QuickModesActionRow(
-                        solvedCount = solvedChallenges,
-                        totalCount = totalChallenges,
-                        dueCount = uiState.dueConceptsCount,
-                        shieldPercent = uiState.overallShieldPercent,
-                        onOpenTroubleshooting = onOpenTroubleshooting,
-                        onOpenMemory = onOpenMemoryTab
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    CertificationBannerRow(
-                        passedCount = passedExamsCount,
-                        totalCount = totalExamsCount,
                         onOpenCertification = onOpenCertification
                     )
                 }
@@ -229,8 +229,17 @@ private fun TopTelemetryHeader(
     totalNodes: Int
 ) {
     val rank = remember(totalXp) { TechnicianRankCatalog.rankForXp(totalXp) }
+    val rankDetails = buildString {
+        append("Lvl ${rank.levelNumber} · ${rank.title}")
+        append(" · $completedCount/$totalNodes missions")
+        rank.nextRankTitle?.let { append("\nNext: $it (${rank.nextRankXp} XP)") }
+            ?: append("\nMax rank reached")
+    }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -243,26 +252,26 @@ private fun TopTelemetryHeader(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(36.dp)
-                        .background(LogixGreenDim, RoundedCornerShape(10.dp))
+                        .size(32.dp)
+                        .background(LogixGreenDim, RoundedCornerShape(8.dp))
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Memory,
                         contentDescription = "Logical PLC",
                         tint = LogixGreen,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
                         text = "Logical",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = OffWhiteText,
                         maxLines = 1
                     )
                     Text(
-                        text = "Lvl ${rank.levelNumber} • ${rank.title}",
+                        text = "Lvl ${rank.levelNumber} · ${rank.title}",
                         style = MaterialTheme.typography.labelSmall,
                         color = IndustrialCyan,
                         maxLines = 1,
@@ -271,7 +280,7 @@ private fun TopTelemetryHeader(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TelemetryPill(
                     icon = Icons.Filled.LocalFireDepartment,
                     value = "${streakDays}d",
@@ -281,7 +290,7 @@ private fun TopTelemetryHeader(
                 )
                 TelemetryPill(
                     icon = Icons.Filled.Bolt,
-                    value = "$totalXp XP",
+                    value = "$totalXp",
                     bg = LogixGreenDim,
                     fg = LogixGreen,
                     contentDesc = "Total XP"
@@ -289,39 +298,18 @@ private fun TopTelemetryHeader(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = rank.nextRankTitle?.let { "Next Rank: $it (${rank.nextRankXp} XP)" }
-                    ?: "Max Rank Reached • Automation Ace",
-                style = MaterialTheme.typography.labelSmall,
-                color = SteelMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "$completedCount/$totalNodes Missions",
-                style = MaterialTheme.typography.labelSmall,
-                color = LogixGreen,
-                maxLines = 1
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
         LinearProgressIndicator(
             progress = { rank.progressToNext },
             color = LogixGreen,
             trackColor = RecessedRail,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+        )
+        ExpandableDetailsBlock(
+            fullText = rankDetails,
+            accent = IndustrialCyan
         )
     }
 }
@@ -335,24 +323,24 @@ private fun TelemetryPill(
     contentDesc: String
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         color = bg,
         border = BorderStroke(1.dp, fg.copy(alpha = 0.4f))
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDesc,
                 tint = fg,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = fg
             )
         }
@@ -376,28 +364,28 @@ private fun NextShiftMissionHeroCard(
     }
 
     val kicker = when {
-        nextNode != null -> "YOUR NEXT MISSION • +${nextNode.xpReward} XP"
-        !allFaultsSolved -> "PLANT FLOOR ALERT • $solvedChallenges/$totalChallenges CLEARED"
-        else -> "ALL SHIFT MISSIONS CLEARED"
+        nextNode != null -> "Next · +${nextNode.xpReward} XP"
+        !allFaultsSolved -> "Fault Lab · $solvedChallenges/$totalChallenges"
+        else -> "All clear"
     }
     val headline = when {
         nextNode != null -> nextNode.title
-        !allFaultsSolved -> "Diagnose Broken PLC Rungs"
-        else -> "Keep Skills Sharp"
+        !allFaultsSolved -> "Fix broken rungs"
+        else -> "Keep skills sharp"
     }
-    val summary = when {
-        nextNode != null -> summarizeForScan(nextNode.summary, 78)
-        !allFaultsSolved -> "Core lessons done — jump into Fault Lab."
-        else -> "All clear! Run a drill or build in Sandbox."
+    val details = when {
+        nextNode != null -> summarizeForScan(nextNode.summary, 96)
+        !allFaultsSolved -> "Lessons done — practice diagnosing faults."
+        else -> "Open Drills or build in Sandbox."
     }
     val ctaText = when {
-        nextNode != null -> "Start Mission (${nextNode.durationMinutes} min)"
-        !allFaultsSolved -> "Open Fault Lab"
-        else -> "Run Drill"
+        nextNode != null -> "Start"
+        !allFaultsSolved -> "Fault Lab"
+        else -> "Open Drills"
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f)),
         modifier = Modifier
@@ -405,35 +393,39 @@ private fun NextShiftMissionHeroCard(
             .testTag("hero_next_mission_card")
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(12.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPadding)
         ) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = accent.copy(alpha = 0.16f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = kicker,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = accent,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    text = headline,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = OffWhiteText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = accent.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = kicker,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
             }
 
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = OffWhiteText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = SteelMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            ExpandableDetailsBlock(
+                fullText = details,
+                accent = accent
             )
 
             Button(
@@ -449,7 +441,7 @@ private fun NextShiftMissionHeroCard(
                     contentColor = ObsidianBg
                 ),
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(vertical = 9.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
@@ -471,7 +463,103 @@ private fun NextShiftMissionHeroCard(
 }
 
 @Composable
-private fun ProgressFeedbackCard(
+private fun HubShortcutsRow(
+    solvedCount: Int,
+    totalCount: Int,
+    dueCount: Int,
+    shieldPercent: Int,
+    passedCount: Int,
+    totalExams: Int,
+    onOpenTroubleshooting: () -> Unit,
+    onOpenMemory: () -> Unit,
+    onOpenCertification: () -> Unit
+) {
+    val drillAccent = if (dueCount > 0) PanelAmber else IndustrialCyan
+    val certAccent = if (totalExams > 0 && passedCount >= totalExams) LogixGreen else IndustrialCyan
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        HubShortcutTile(
+            title = "Faults",
+            meta = "$solvedCount/$totalCount",
+            accent = PanelAmber,
+            icon = Icons.Filled.BugReport,
+            onClick = onOpenTroubleshooting,
+            testTag = "banner_troubleshooting_button",
+            modifier = Modifier.weight(1f)
+        )
+        HubShortcutTile(
+            title = "Drills",
+            meta = if (dueCount > 0) "$dueCount due" else "$shieldPercent%",
+            accent = drillAccent,
+            icon = Icons.Filled.Quiz,
+            onClick = onOpenMemory,
+            testTag = "banner_memory_shield_button",
+            modifier = Modifier.weight(1f)
+        )
+        HubShortcutTile(
+            title = "Certs",
+            meta = "$passedCount/$totalExams",
+            accent = certAccent,
+            icon = Icons.Filled.WorkspacePremium,
+            onClick = onOpenCertification,
+            testTag = "banner_certification_button",
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun HubShortcutTile(
+    title: String,
+    meta: String,
+    accent: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
+        color = GunmetalSurface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(WorkbenchDensity.PanelCornerCompact))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = accent,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = OffWhiteText,
+                maxLines = 1
+            )
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun DueDrillsStrip(
     dueConcepts: List<MemoryShieldConceptItem>,
     nextActions: List<ProgressNextAction>,
     onOpenMemory: () -> Unit,
@@ -482,7 +570,7 @@ private fun ProgressFeedbackCard(
     if (dueConcepts.isEmpty() && nextActions.isEmpty()) return
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = Modifier
@@ -490,59 +578,59 @@ private fun ProgressFeedbackCard(
             .testTag("progress_feedback_card")
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(12.dp)
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPadding)
         ) {
-            Text(
-                text = "PROGRESS FEEDBACK",
-                style = MaterialTheme.typography.labelMedium,
-                color = IndustrialCyan
-            )
-
             if (dueConcepts.isNotEmpty()) {
-                Text(
-                    text = "${dueConcepts.size} concept${if (dueConcepts.size == 1) "" else "s"} due",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = OffWhiteText
-                )
-                dueConcepts.take(3).forEach { item ->
-                    Column(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${dueConcepts.size} due",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = PanelAmber
+                    )
+                    Text(
+                        text = "Open Drills",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = IndustrialCyan,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("progress_due_${item.reference.id}")
-                    ) {
-                        Text(
-                            text = "${item.reference.mnemonic} • ${item.reference.fullName}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = OffWhiteText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = item.dueSummary,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PanelAmber,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            .clickable(onClick = onOpenMemory)
+                            .padding(vertical = 2.dp)
+                            .testTag("progress_open_memory")
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    dueConcepts.take(4).forEach { item ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = PanelAmberDim,
+                            border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.45f)),
+                            modifier = Modifier.testTag("progress_due_${item.reference.id}")
+                        ) {
+                            Text(
+                                text = item.reference.mnemonic,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = PanelAmber,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
-                Text(
-                    text = "Open Drills",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = IndustrialCyan,
-                    modifier = Modifier
-                        .clickable(onClick = onOpenMemory)
-                        .padding(vertical = 2.dp)
-                        .testTag("progress_open_memory")
-                )
             }
 
             if (nextActions.isNotEmpty()) {
-                Text(
-                    text = "Work on next",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SteelMuted
+                val actionLines = nextActions.joinToString("\n") { "${it.title} — ${it.detail}" }
+                ExpandableDetailsBlock(
+                    fullText = actionLines,
+                    collapsedLabel = "More next steps",
+                    expandedLabel = "Hide next steps",
+                    accent = IndustrialCyan
                 )
                 nextActions.forEachIndexed { index, action ->
                     val onClick = {
@@ -554,204 +642,21 @@ private fun ProgressFeedbackCard(
                         }
                         Unit
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ElevatedCard,
-                        border = BorderStroke(1.dp, BorderSlate),
+                    // Keep clickable rows for accessibility / tests without stacking tall cards.
+                    Text(
+                        text = action.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OffWhiteText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = onClick)
+                            .padding(vertical = 2.dp)
                             .testTag("progress_next_action_$index")
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                            Text(
-                                text = action.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = OffWhiteText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = action.detail,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SteelMuted,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickModesActionRow(
-    solvedCount: Int,
-    totalCount: Int,
-    dueCount: Int,
-    shieldPercent: Int,
-    onOpenTroubleshooting: () -> Unit,
-    onOpenMemory: () -> Unit
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = GunmetalSurface,
-            border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.45f)),
-            modifier = Modifier
-                .weight(1f)
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onOpenTroubleshooting)
-                .testTag("banner_troubleshooting_button")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .background(PanelAmberDim, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.BugReport,
-                        contentDescription = "Fault-Finding Lab",
-                        tint = PanelAmber,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Fix Faults",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = OffWhiteText,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "$solvedCount/$totalCount cleared",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PanelAmber,
-                        maxLines = 1
                     )
                 }
             }
-        }
-
-        val drillAccent = if (dueCount > 0) PanelAmber else IndustrialCyan
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = GunmetalSurface,
-            border = BorderStroke(1.dp, drillAccent.copy(alpha = 0.45f)),
-            modifier = Modifier
-                .weight(1f)
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onOpenMemory)
-                .testTag("banner_memory_shield_button")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .background(drillAccent.copy(alpha = 0.18f), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Quiz,
-                        contentDescription = "Drills",
-                        tint = drillAccent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Drills",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = OffWhiteText,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = if (dueCount > 0) "$dueCount due" else "$shieldPercent% recall",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = drillAccent,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CertificationBannerRow(
-    passedCount: Int,
-    totalCount: Int,
-    onOpenCertification: () -> Unit
-) {
-    val allPassed = totalCount > 0 && passedCount >= totalCount
-    val accent = if (allPassed) LogixGreen else IndustrialCyan
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = GunmetalSurface,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onOpenCertification)
-            .testTag("banner_certification_button")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(30.dp)
-                    .background(accent.copy(alpha = 0.16f), CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.WorkspacePremium,
-                    contentDescription = "Technician Certification Exams",
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Certification Exams",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = OffWhiteText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "$passedCount/$totalCount Certified • Timed MCQ & Repair",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent,
-                    maxLines = 1
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = accent
-            )
         }
     }
 }
@@ -777,19 +682,19 @@ private fun PathwaySectionCard(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(
             1.dp,
             if (hasActiveNode) accent.copy(alpha = 0.65f) else BorderSlate
         )
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onToggleExpand)
                     .padding(vertical = 2.dp)
                     .testTag("pathway_header_${pathway.id}"),
@@ -806,37 +711,29 @@ private fun PathwaySectionCard(
                     ) {
                         Text(
                             text = "0${pathway.order}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = accent,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = pathway.title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             color = OffWhiteText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (isExpanded) {
-                            Text(
-                                text = summarizeForScan(pathway.subtitle, 64),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SteelMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.height(4.dp))
+                        if (!isExpanded) {
+                            Spacer(modifier = Modifier.height(3.dp))
                             LinearProgressIndicator(
                                 progress = { pathRatio },
                                 color = if (completedInPath == pathway.nodes.size) LogixGreen else accent,
                                 trackColor = RecessedRail,
                                 modifier = Modifier
                                     .fillMaxWidth(0.78f)
-                                    .height(4.dp)
+                                    .height(3.dp)
                                     .clip(RoundedCornerShape(2.dp))
                             )
                         }
@@ -855,20 +752,27 @@ private fun PathwaySectionCard(
                             text = "$completedInPath/${pathway.nodes.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                     Icon(
                         imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                         contentDescription = if (isExpanded) "Collapse pathway" else "Expand pathway",
                         tint = SteelMuted,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
             AnimatedVisibility(visible = isExpanded) {
-                Column(modifier = Modifier.padding(top = 10.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelHeaderGap),
+                    modifier = Modifier.padding(top = WorkbenchDensity.PanelContentGap)
+                ) {
+                    ExpandableDetailsBlock(
+                        fullText = summarizeForScan(pathway.subtitle, 96),
+                        accent = accent
+                    )
                     pathway.nodes.forEachIndexed { index, node ->
                         val progress = nodeProgress[node.id]
                         val isUnlocked = progress?.isUnlocked ?: (pathway.order == 1 && index == 0)
@@ -886,9 +790,9 @@ private fun PathwaySectionCard(
                         if (index < pathway.nodes.lastIndex) {
                             Box(
                                 modifier = Modifier
-                                    .padding(start = 33.dp)
+                                    .padding(start = 28.dp)
                                     .width(2.dp)
-                                    .height(8.dp)
+                                    .height(6.dp)
                                     .background(
                                         if (isCompleted) LogixGreen.copy(alpha = 0.65f)
                                         else BorderSlate.copy(alpha = 0.65f)
@@ -924,24 +828,24 @@ private fun PathwayNodeRow(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
         color = bgColor,
         border = BorderStroke(if (isActiveMission) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(WorkbenchDensity.PanelCornerCompact))
             .clickable(onClick = onClick)
             .testTag("pathway_node_${node.id}")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(10.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(28.dp)
                     .background(
                         color = when {
                             isCompleted -> LogixGreen
@@ -967,65 +871,37 @@ private fun PathwayNodeRow(
                         isUnlocked -> accent
                         else -> SteelMuted
                     },
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = node.title,
-                    style = MaterialTheme.typography.titleSmall.copy(
+                    style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = if (isUnlocked) FontWeight.SemiBold else FontWeight.Medium
                     ),
                     color = if (isUnlocked) OffWhiteText else SteelMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (isUnlocked) {
-                    Text(
-                        text = summarizeForScan(node.summary, 66),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SteelMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Schedule,
-                            contentDescription = null,
-                            tint = SteelMuted,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "${node.durationMinutes} min",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SteelMuted
-                        )
-                    }
-                    Text(
-                        text = "+${node.xpReward} XP",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isUnlocked) accent else SteelMuted
-                    )
-                }
+                Text(
+                    text = "+${node.xpReward} XP · ${node.durationMinutes}m",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isUnlocked) accent else SteelMuted,
+                    maxLines = 1
+                )
             }
 
             if (isUnlocked) {
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = if (isCompleted) LogixGreen else accent,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

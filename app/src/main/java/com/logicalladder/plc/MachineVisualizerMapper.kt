@@ -272,12 +272,12 @@ object MachineVisualizerMapper {
             hasFault -> "Jam Gate Closed • ${faultReason ?: "Check Alarm"}"
             eStopOpen && !driveActive -> "Safety Open (Stop_NC = 0) • Belt Halted"
             moving -> "${activeOutputs.firstOrNull() ?: "Drive"} Running • Belt Active"
-            else -> "Standby — Press Start or toggle input"
+            else -> "Waiting — press Start"
         }
         return MachineVisualState(
             mode = MachineVisualMode.CONVEYOR_LINE,
             scenarioUsed = MachineScenario.CONVEYOR,
-            machineTitle = "PLANT CONVEYOR",
+            machineTitle = "Conveyor",
             statusHeadline = headline,
             isRunning = moving,
             isDone = moving,
@@ -308,12 +308,12 @@ object MachineVisualizerMapper {
             moving && divertOn -> "Routing Crates -> Lane B (Divert ON)"
             moving -> "Routing Crates -> Lane A (Straight)"
             divertOn -> "Gate Set to Lane B • Waiting for Belt"
-            else -> "Standby — Energize belt or toggle diverter"
+            else -> "Waiting — start the belt"
         }
         return MachineVisualState(
             mode = MachineVisualMode.SORTING_DIVERTER,
             scenarioUsed = MachineScenario.SORTING_DIVERTER,
-            machineTitle = "SORTING DIVERTER",
+            machineTitle = "Sorter",
             statusHeadline = headline,
             isRunning = moving,
             isDone = moving && divertOn,
@@ -490,7 +490,7 @@ object MachineVisualizerMapper {
             tmr.tt -> "${if (tmr.isRetentive) "Retaining" else "Charging"} $accSec / $preSec"
             tmr.isRetentive && acc > 0L -> "Held at $accSec / $preSec (Retentive)"
             activeOutputs.isNotEmpty() -> "${activeOutputs.first()} Active"
-            else -> "Standby — Energize $tmrTag"
+            else -> "Waiting — turn on $tmrTag"
         }
         return MachineVisualState(
             mode = MachineVisualMode.TIMER_STATION,
@@ -531,7 +531,7 @@ object MachineVisualizerMapper {
             eStopOpen && !valveOpen -> "E-Stop Open • Valve Closed (PV ${pv.toInt()}%)"
             atSetpoint -> "PID Locked • PV ${pv.toInt()}% ≈ SP ${sp.toInt()}% (CV ${cv.toInt()}%)"
             valveOpen -> "Filling PV ${pv.toInt()}% → SP ${sp.toInt()}% (Valve ${cv.toInt()}%)"
-            else -> "Standby • PV ${pv.toInt()}% / SP ${sp.toInt()}%"
+            else -> "Waiting · level ${pv.toInt()}% / target ${sp.toInt()}%"
         }
         return MachineVisualState(
             mode = MachineVisualMode.TANK_FILL,

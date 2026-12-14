@@ -75,7 +75,6 @@ import com.logicalladder.ui.components.ExpandableDetailsBlock
 import com.logicalladder.ui.components.LadderCanvasCard
 import com.logicalladder.ui.components.ScannableBulletList
 import com.logicalladder.ui.components.extractBulletPoints
-import com.logicalladder.ui.components.summarizeForScan
 import com.logicalladder.ui.theme.BorderSlate
 import com.logicalladder.ui.theme.ElevatedCard
 import com.logicalladder.ui.theme.GunmetalSurface
@@ -166,17 +165,15 @@ internal fun KnowledgeBankConceptSheet(
                     border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = "Watch Out",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = PanelAmber
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = summarizeForScan(concept.commonPitfall, 120),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OffWhiteText
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        ExpandableDetailsBlock(
+                            collapsedLabel = "Watch out",
+                            expandedLabel = "Hide tip",
+                            fullText = concept.commonPitfall,
+                            accent = PanelAmber
                         )
                     }
                 }

@@ -80,13 +80,10 @@ import com.logicalladder.ui.theme.BorderSlate
 import com.logicalladder.ui.theme.ElevatedCard
 import com.logicalladder.ui.theme.GunmetalSurface
 import com.logicalladder.ui.theme.IndustrialCyan
-import com.logicalladder.ui.theme.IndustrialCyanDim
 import com.logicalladder.ui.theme.LogixGreen
 import com.logicalladder.ui.theme.LogixGreenDim
 import com.logicalladder.ui.theme.ObsidianBg
 import com.logicalladder.ui.theme.OffWhiteText
-import com.logicalladder.ui.theme.PanelAmber
-import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
 import com.logicalladder.ui.viewmodel.MainUiState
@@ -110,55 +107,19 @@ internal fun TemplateLibraryCard(
             .testTag("bank_template_${template.id}")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = IndustrialCyanDim
-                    ) {
-                        Text(
-                            text = template.shortCode,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = IndustrialCyan,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = template.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = OffWhiteText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${template.category.label} • ${template.difficulty}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = SteelMuted
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = RecessedRail,
-                    border = BorderStroke(1.dp, BorderSlate)
-                ) {
-                    Text(
-                        text = "${template.program.rungs.size} rung${if (template.program.rungs.size > 1) "s" else ""}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LogixGreen,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = template.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = OffWhiteText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = template.category.label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = SteelMuted
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))

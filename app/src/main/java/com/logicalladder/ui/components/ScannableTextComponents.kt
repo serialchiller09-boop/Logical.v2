@@ -92,7 +92,7 @@ fun extractBulletPoints(text: String, maxBullets: Int = 3): List<String> {
 fun visualSchematicForBadge(badge: String): String? {
     val upper = badge.uppercase()
     return when {
-        "SCAN" in upper -> "1. Read Inputs  ->  2. Solve Rungs  ->  3. Write Outputs"
+        "SCAN" in upper -> "1. Read inputs  →  2. Solve rungs  →  3. Write outputs"
         "XIC" in upper -> "──] [ Tag ──   Pass power when Tag = 1 (TRUE)"
         "XIO" in upper -> "──]/[ Tag ──   Pass power when Tag = 0 (FALSE)"
         "OTE" in upper -> "──( ) Tag ──    1 when rung TRUE, 0 when FALSE"

@@ -71,17 +71,17 @@ object KnowledgeTemplateCatalog {
         KnowledgeTemplate(
             id = "kb_start_stop_seal",
             title = "Start-Stop-Seal",
-            shortCode = "3-WIRE",
+            shortCode = "Seal",
             category = KnowledgeTemplateCategory.MOTOR_CONTROL,
-            difficulty = "Foundational",
-            summary = "Standard Allen-Bradley 3-wire holding circuit: momentary Start_PB latches Motor_Run around itself until Stop_NC opens.",
+            difficulty = "Basics",
+            summary = "Press Start to latch the motor on; press Stop to drop it out.",
             benchTemplateId = "bench_seal_in",
             program = LadderProgram(
-                title = "Start-Stop-Seal (3-Wire)",
+                title = "Start-Stop-Seal",
                 rungs = listOf(
                     LadderRung(
                         index = 0,
-                        comment = "Seal Motor_Run around Start_PB; Stop_NC breaks latch",
+                        comment = "",
                         inputs = listOf(
                             ParallelBranchNode(
                                 id = "kb_sss_br",
@@ -96,29 +96,29 @@ object KnowledgeTemplateCatalog {
                     ),
                     LadderRung(
                         index = 1,
-                        comment = "Pilot LED_G1 mirrors Motor_Run status",
+                        comment = "",
                         inputs = listOf(XicNode("kb_sss_4", "Motor_Run")),
                         outputs = listOf(OteNode("kb_sss_o2", "LED_G1"))
                     )
                 )
             ),
             ioControls = listOf(
-                IoControlSpec("Start_PB", "Start_PB", IoControlType.MOMENTARY_NO, false),
-                IoControlSpec("Stop_NC", "Stop_NC", IoControlType.MOMENTARY_NC, true)
+                IoControlSpec("Start_PB", "Start", IoControlType.MOMENTARY_NO, false),
+                IoControlSpec("Stop_NC", "Stop", IoControlType.MOMENTARY_NC, true)
             ),
             tagGuide = listOf(
-                KnowledgeTemplateTagInfo("Start_PB", "Momentary NO Start pushbutton", SandboxTagKind.INPUT_NO),
-                KnowledgeTemplateTagInfo("Stop_NC", "Fail-safe NC Stop pushbutton (1 when healthy)", SandboxTagKind.INPUT_NC),
-                KnowledgeTemplateTagInfo("Motor_Run", "Internal holding coil & motor starter bit", SandboxTagKind.COIL_BOOL),
-                KnowledgeTemplateTagInfo("LED_G1", "Green run status pilot light", SandboxTagKind.LED_GREEN)
+                KnowledgeTemplateTagInfo("Start_PB", "Momentary start pushbutton", SandboxTagKind.INPUT_NO),
+                KnowledgeTemplateTagInfo("Stop_NC", "Stop pushbutton (closed when healthy)", SandboxTagKind.INPUT_NC),
+                KnowledgeTemplateTagInfo("Motor_Run", "Motor run / seal-in bit", SandboxTagKind.COIL_BOOL),
+                KnowledgeTemplateTagInfo("LED_G1", "Green run light", SandboxTagKind.LED_GREEN)
             ),
             studyWalkthrough = listOf(
-                "At idle, Stop_NC is 1 (closed), Start_PB is 0, and Motor_Run is 0, so both parallel legs are open.",
-                "Pressing Start_PB completes the upper branch to Stop_NC and energizes OTE(Motor_Run) = 1.",
-                "On the next scan, XIC(Motor_Run) in the lower branch seals power around Start_PB even after release.",
-                "Pressing Stop_NC drops Stop_NC to 0, breaking continuity after the branch and dropping Motor_Run safely."
+                "At rest, Stop is closed, Start is open, and Motor_Run is off.",
+                "Press Start: the top branch closes and Motor_Run turns on.",
+                "Release Start: the Motor_Run contact keeps the seal closed.",
+                "Press Stop: the seal opens and Motor_Run turns off."
             ),
-            commonMistake = "Using XIO instead of XIC on a physically Normally-Closed Stop pushbutton, or placing Stop inside the Start branch instead of in series outside it."
+            commonMistake = "Put Stop in series after the Start/seal branch—not inside the Start branch. Use XIC on a wired-NC Stop."
         ),
         KnowledgeTemplate(
             id = "kb_timer_on_delay",

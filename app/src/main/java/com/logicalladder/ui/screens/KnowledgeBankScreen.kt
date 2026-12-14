@@ -163,20 +163,12 @@ fun KnowledgeBankScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Knowledge Bank",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = OffWhiteText
-                        )
-                        Text(
-                            text = "Templates & instruction reference",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SteelMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = "Knowledge Bank",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = OffWhiteText,
+                        modifier = Modifier.weight(1f)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(

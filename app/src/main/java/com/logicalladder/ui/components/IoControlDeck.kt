@@ -86,7 +86,7 @@ fun IoControlDeck(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "FIELD I/O PANEL",
+                    text = "Controls",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = IndustrialCyan,
                     modifier = Modifier.weight(1f)
@@ -219,7 +219,7 @@ fun IoControlDeck(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "$tag:${if (value) "1" else "0"}${if (isForced) "*" else ""}",
+                                    text = "${humanizeIoLabel(tag)} · ${if (value) "On" else "Off"}${if (isForced) " *" else ""}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                     color = when {
                                         isForced -> PanelAmber
@@ -319,9 +319,9 @@ private fun MomentaryButtonTile(
                     }
                     Text(
                         text = when {
-                            isHighlighted -> "TEST THIS"
-                            isNc -> if (currentValue) "NC=1 (Hold)" else "OPEN (0)"
-                            else -> if (isPressed) "HOLDING (1)" else "Hold (NO)"
+                            isHighlighted -> "Try this"
+                            isNc -> if (currentValue) "Closed — hold to open" else "Open"
+                            else -> if (isPressed) "Holding" else "Press & hold"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                         color = if (isHighlighted) IndustrialCyan else if (isForced) PanelAmber else SteelMuted,
@@ -354,6 +354,13 @@ private fun MomentaryButtonTile(
                 contentDescription = "Pulse ${spec.label}",
                 tint = if (isHighlighted) LogixGreen else IndustrialCyan,
                 modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "Pulse",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isHighlighted) LogixGreen else IndustrialCyan,
+                maxLines = 1
             )
         }
     }
@@ -437,7 +444,7 @@ private fun ForceBadge() {
         border = BorderStroke(1.dp, PanelAmber)
     ) {
         Text(
-            text = "FRC",
+            text = "Forced",
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold
@@ -446,4 +453,11 @@ private fun ForceBadge() {
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
         )
     }
+}
+
+/** Turns Pilot_Lamp into "Pilot lamp" for compact status chips. */
+internal fun humanizeIoLabel(tag: String): String {
+    val spaced = tag.replace('_', ' ').trim()
+    if (spaced.isEmpty()) return tag
+    return spaced.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 }

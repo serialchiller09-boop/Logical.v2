@@ -18,7 +18,7 @@ internal object CurriculumPathwaysPart1 {
             id = "pw_scan_bits",
             order = 1,
             title = "Scan Cycle & Bit Basics",
-            subtitle = "Read rails left-to-right and master XIC, XIO, and OTE.",
+            subtitle = "How a PLC reads inputs, solves rungs, and writes outputs.",
             theme = PathwayTheme.EMERALD,
             nodes = listOf(
                 LessonNode(
@@ -26,29 +26,29 @@ internal object CurriculumPathwaysPart1 {
                     pathwayId = "pw_scan_bits",
                     order = 1,
                     title = "The PLC Scan Cycle",
-                    summary = "How Rockwell PLCs read inputs, solve rungs top-to-bottom, and write outputs.",
+                    summary = "How a PLC reads inputs, solves rungs, and writes outputs.",
                     durationMinutes = 3,
                     xpReward = 50,
                     conceptIds = listOf("scan_cycle", "ote"),
                     steps = listOf(
                         ConceptCardStep(
                             id = "1_1_c1",
-                            title = "Three Phases Every Few Milliseconds",
-                            mnemonicBadge = "SCAN",
-                            body = "Unlike event-driven mobile code, a Rockwell ControlLogix or CompactLogix PLC runs an endless loop: (1) Read physical inputs into memory tags, (2) Solve every rung left-to-right and top-to-bottom, (3) Update physical output modules.",
-                            tipTitle = "Power Rails L1 & L2",
-                            tipBody = "Think of the left vertical rail as hot power and the right rail as neutral. An output instruction energizes only when a continuous true path reaches it."
+                            title = "How a PLC scan works",
+                            mnemonicBadge = "Scan",
+                            body = "A PLC repeats three steps over and over: (1) Read the inputs, (2) Solve the ladder rungs top to bottom, (3) Write the outputs. That loop usually finishes in a few milliseconds.",
+                            tipTitle = "Left and right rails",
+                            tipBody = "Power starts at the left rail. An output turns on only when a true path reaches it from the left."
                         ),
                         InteractiveLabStep(
                             id = "1_1_lab1",
-                            title = "Energize Your First Rung",
-                            instructionPrompt = "Press and hold or pulse Start_PB to pass logic continuity from the left rail through XIC to the Pilot_Lamp OTE coil.",
+                            title = "Turn on your first rung",
+                            instructionPrompt = "Press and hold Start (or tap Pulse) to turn on the pilot lamp.",
                             program = LadderProgram(
-                                title = "Rung 0 — Direct Output",
+                                title = "First rung",
                                 rungs = listOf(
                                     LadderRung(
                                         index = 0,
-                                        comment = "Energize pilot lamp while Start_PB is pressed",
+                                        comment = "",
                                         inputs = listOf(XicNode("n1", "Start_PB")),
                                         outputs = listOf(OteNode("o1", "Pilot_Lamp"))
                                     )
@@ -57,27 +57,27 @@ internal object CurriculumPathwaysPart1 {
                             ioControls = listOf(
                                 IoControlSpec(
                                     tag = "Start_PB",
-                                    label = "Start_PB",
+                                    label = "Start",
                                     controlType = IoControlType.MOMENTARY_NO,
                                     initialState = false,
-                                    description = "Momentary NO pushbutton"
+                                    description = "Start pushbutton"
                                 )
                             ),
-                            objectiveSummary = "Turn on Pilot_Lamp by closing Start_PB",
+                            objectiveSummary = "Turn on the pilot lamp",
                             objectiveId = "obj_pilot_lamp_on"
                         ),
                         RecallQuizStep(
                             id = "1_1_q1",
-                            title = "Scan Order Check",
-                            question = "When Start_PB turns back to 0 on the next scan cycle, what happens to Pilot_Lamp controlled by an OTE?",
+                            title = "What happens when Start opens?",
+                            question = "When Start turns off on the next scan, what happens to the pilot lamp controlled by an OTE?",
                             ladderSnippet = "──] [ Start_PB ────────( ) Pilot_Lamp ──",
                             options = listOf(
-                                "Pilot_Lamp immediately turns OFF (0) on that scan",
-                                "Pilot_Lamp stays ON until a separate reset runs",
-                                "The PLC pauses scanning until Start_PB closes again"
+                                "The pilot lamp turns off on that scan",
+                                "The pilot lamp stays on until a separate reset",
+                                "The PLC stops scanning until Start closes again"
                             ),
                             correctIndex = 0,
-                            explanation = "An OTE (Output Energize) is non-retentive: when rung continuity goes false, the PLC actively writes 0 to Pilot_Lamp on that scan.",
+                            explanation = "An OTE turns the output off as soon as the rung is false. It does not stay on by itself.",
                             conceptId = "ote"
                         )
                     )

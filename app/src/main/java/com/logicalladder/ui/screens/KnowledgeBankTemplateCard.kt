@@ -1,9 +1,7 @@
 package com.logicalladder.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,49 +11,24 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,20 +37,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.logicalladder.data.curriculum.ConceptCategory
-import com.logicalladder.data.curriculum.ConceptReference
-import com.logicalladder.data.curriculum.CurriculumCatalog
 import com.logicalladder.data.curriculum.KnowledgeTemplate
-import com.logicalladder.data.curriculum.KnowledgeTemplateCatalog
-import com.logicalladder.data.curriculum.KnowledgeTemplateCategory
-import com.logicalladder.plc.PlcScanEngine
 import com.logicalladder.ui.components.ExpandableDetailsBlock
-import com.logicalladder.ui.components.LadderCanvasCard
-import com.logicalladder.ui.components.ScannableBulletList
-import com.logicalladder.ui.components.extractBulletPoints
-import com.logicalladder.ui.components.summarizeForScan
 import com.logicalladder.ui.theme.BorderSlate
-import com.logicalladder.ui.theme.ElevatedCard
 import com.logicalladder.ui.theme.GunmetalSurface
 import com.logicalladder.ui.theme.IndustrialCyan
 import com.logicalladder.ui.theme.LogixGreen
@@ -86,7 +48,7 @@ import com.logicalladder.ui.theme.ObsidianBg
 import com.logicalladder.ui.theme.OffWhiteText
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
-import com.logicalladder.ui.viewmodel.MainUiState
+import com.logicalladder.ui.theme.WorkbenchDensity
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -97,48 +59,61 @@ internal fun TemplateLibraryCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
         color = GunmetalSurface,
         border = BorderStroke(1.dp, BorderSlate),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(WorkbenchDensity.PanelCorner))
             .clickable(onClick = onStudy)
             .testTag("bank_template_${template.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = template.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = OffWhiteText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+            modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = LogixGreenDim
+                ) {
+                    Text(
+                        text = template.shortCode,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = LogixGreen,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
                 Text(
                     text = template.category.label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = SteelMuted
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SteelMuted,
+                    maxLines = 1
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
             Text(
-                text = summarizeForScan(template.summary, 86),
-                style = MaterialTheme.typography.bodySmall,
-                color = SteelMuted,
+                text = template.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = OffWhiteText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            ExpandableDetailsBlock(
+                fullText = template.summary,
+                accent = IndustrialCyan
+            )
 
             val visibleTags = template.tagGuide.take(3)
             val overflowTagsCount = (template.tagGuide.size - visibleTags.size).coerceAtLeast(0)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 visibleTags.forEach { tag ->
                     Surface(
@@ -150,7 +125,7 @@ internal fun TemplateLibraryCard(
                             text = tag.tag,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = OffWhiteText,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -161,28 +136,26 @@ internal fun TemplateLibraryCard(
                         border = BorderStroke(1.dp, BorderSlate)
                     ) {
                         Text(
-                            text = "+$overflowTagsCount tags",
+                            text = "+$overflowTagsCount",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = SteelMuted,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
             ) {
                 OutlinedButton(
                     onClick = onStudy,
-                    border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.6f)),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -193,12 +166,12 @@ internal fun TemplateLibraryCard(
                         imageVector = Icons.Filled.MenuBook,
                         contentDescription = null,
                         tint = IndustrialCyan,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Study",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = IndustrialCyan,
                         maxLines = 1
                     )
@@ -210,8 +183,8 @@ internal fun TemplateLibraryCard(
                         containerColor = LogixGreenDim,
                         contentColor = LogixGreen
                     ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -221,12 +194,12 @@ internal fun TemplateLibraryCard(
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Run in Sandbox",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "Sandbox",
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

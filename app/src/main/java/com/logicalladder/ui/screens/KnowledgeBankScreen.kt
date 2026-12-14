@@ -89,6 +89,7 @@ import com.logicalladder.ui.theme.PanelAmber
 import com.logicalladder.ui.theme.PanelAmberDim
 import com.logicalladder.ui.theme.RecessedRail
 import com.logicalladder.ui.theme.SteelMuted
+import com.logicalladder.ui.theme.WorkbenchDensity
 import com.logicalladder.ui.viewmodel.MainUiState
 
 private enum class KnowledgeBankSection {
@@ -151,34 +152,37 @@ fun KnowledgeBankScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(
+            horizontal = WorkbenchDensity.PanelPadding,
+            vertical = WorkbenchDensity.PanelPaddingCompact
+        ),
+        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.fillMaxSize()
     ) {
         item {
-            Column(modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Knowledge Bank",
+                        text = "Catalog",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = OffWhiteText,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton(
                             onClick = onOpenTroubleshooting,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PanelAmberDim,
-                                contentColor = PanelAmber
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 6.dp),
+                            border = BorderStroke(1.dp, PanelAmber.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("open_troubleshooting_from_bank_button")
@@ -186,19 +190,17 @@ fun KnowledgeBankScreen(
                             Icon(
                                 imageVector = Icons.Filled.BugReport,
                                 contentDescription = "Fault Lab",
-                                modifier = Modifier.size(15.dp)
+                                tint = PanelAmber,
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Fault Lab", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text("Faults", style = MaterialTheme.typography.labelSmall, color = PanelAmber, maxLines = 1)
                         }
-                        Button(
+                        OutlinedButton(
                             onClick = { onOpenTestBench("bench_seal_in") },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = IndustrialCyanDim,
-                                contentColor = IndustrialCyan
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            border = BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("open_test_bench_button")
@@ -206,15 +208,14 @@ fun KnowledgeBankScreen(
                             Icon(
                                 imageVector = Icons.Filled.Build,
                                 contentDescription = "Test Bench",
-                                modifier = Modifier.size(16.dp)
+                                tint = IndustrialCyan,
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bench", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            Text("Bench", style = MaterialTheme.typography.labelSmall, color = IndustrialCyan, maxLines = 1)
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedTextField(
                     value = searchQuery,
@@ -222,9 +223,9 @@ fun KnowledgeBankScreen(
                     placeholder = {
                         Text(
                             text = if (activeSection == KnowledgeBankSection.TEMPLATES) {
-                                "Search templates, tags, or mnemonics (LIM, MUL, OSR)..."
+                                "Search templates or tags"
                             } else {
-                                "Search instructions (XIC, TON, EQU, MOV, DIV)..."
+                                "Search concepts (XIC, TON…)"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = SteelMuted,
@@ -258,7 +259,7 @@ fun KnowledgeBankScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                     textStyle = MaterialTheme.typography.bodySmall.copy(color = OffWhiteText),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = IndustrialCyan,
@@ -271,85 +272,70 @@ fun KnowledgeBankScreen(
                         .testTag("bank_search_input")
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Mode Switcher: Ladder Templates Library | Instruction Reference
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(WorkbenchDensity.PanelCornerCompact),
                     color = RecessedRail,
                     border = BorderStroke(1.dp, BorderSlate),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(4.dp)
+                            .padding(3.dp)
                             .height(IntrinsicSize.Min)
                     ) {
                         val templatesSelected = activeSection == KnowledgeBankSection.TEMPLATES
                         Surface(
-                            shape = RoundedCornerShape(9.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = if (templatesSelected) LogixGreenDim else RecessedRail,
                             border = if (templatesSelected) BorderStroke(1.dp, LogixGreen.copy(alpha = 0.65f)) else null,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(9.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { activeSection = KnowledgeBankSection.TEMPLATES }
                                 .testTag("bank_tab_templates")
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = "Ladder Templates (${KnowledgeTemplateCatalog.templates.size})",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (templatesSelected) LogixGreen else SteelMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Text(
+                                text = "Templates (${KnowledgeTemplateCatalog.templates.size})",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (templatesSelected) LogixGreen else SteelMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
                         }
 
                         val instructionsSelected = activeSection == KnowledgeBankSection.INSTRUCTIONS
                         Surface(
-                            shape = RoundedCornerShape(9.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = if (instructionsSelected) IndustrialCyanDim else RecessedRail,
                             border = if (instructionsSelected) BorderStroke(1.dp, IndustrialCyan.copy(alpha = 0.65f)) else null,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(9.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { activeSection = KnowledgeBankSection.INSTRUCTIONS }
                                 .testTag("bank_tab_instructions")
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = "Instructions (${CurriculumCatalog.conceptReferences.size})",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (instructionsSelected) IndustrialCyan else SteelMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Text(
+                                text = "Concepts (${CurriculumCatalog.conceptReferences.size})",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (instructionsSelected) IndustrialCyan else SteelMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
-
                 if (activeSection == KnowledgeBankSection.TEMPLATES) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
@@ -358,7 +344,7 @@ fun KnowledgeBankScreen(
                             FilterChip(
                                 selected = selectedTemplateCategory == category,
                                 onClick = { selectedTemplateCategory = category },
-                                label = { Text(category.label) },
+                                label = { Text(category.label, style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = LogixGreenDim,
                                     selectedLabelColor = LogixGreen,
@@ -370,7 +356,7 @@ fun KnowledgeBankScreen(
                     }
                 } else {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
@@ -378,7 +364,7 @@ fun KnowledgeBankScreen(
                         FilterChip(
                             selected = uiState.selectedCategory == null,
                             onClick = { onSelectCategory(null) },
-                            label = { Text("All") },
+                            label = { Text("All", style = MaterialTheme.typography.labelSmall) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = LogixGreenDim,
                                 selectedLabelColor = LogixGreen,
@@ -390,7 +376,7 @@ fun KnowledgeBankScreen(
                             FilterChip(
                                 selected = uiState.selectedCategory == category,
                                 onClick = { onSelectCategory(category) },
-                                label = { Text(category.label) },
+                                label = { Text(category.label, style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = LogixGreenDim,
                                     selectedLabelColor = LogixGreen,
@@ -452,18 +438,21 @@ fun KnowledgeBankScreen(
             items(concepts, key = { it.id }) { concept ->
                 val armedItem = masteryById[concept.id]
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(WorkbenchDensity.PanelCorner),
                     color = GunmetalSurface,
                     border = BorderStroke(1.dp, BorderSlate),
                     modifier = Modifier
                         .widthIn(max = 640.dp)
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(WorkbenchDensity.PanelCorner))
                         .clickable { inspectedConcept = concept }
                         .testTag("bank_concept_${concept.id}")
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(WorkbenchDensity.PanelContentGap),
+                        modifier = Modifier.padding(WorkbenchDensity.PanelPaddingCompact)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -474,27 +463,27 @@ fun KnowledgeBankScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(6.dp),
                                     color = IndustrialCyanDim
                                 ) {
                                     Text(
                                         text = concept.mnemonic,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                         color = IndustrialCyan,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = concept.fullName,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = OffWhiteText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                             if (armedItem != null) {
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = LogixGreenDim
@@ -503,36 +492,25 @@ fun KnowledgeBankScreen(
                                         text = "${armedItem.effectiveStrength}%",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = LogixGreen,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = ObsidianBg,
+                            border = BorderStroke(1.dp, LogixGreen.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = concept.symbolDiagram,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = LogixGreen,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = summarizeForScan(concept.summary, 92),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
